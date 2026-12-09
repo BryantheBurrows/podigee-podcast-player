@@ -1,0 +1,57 @@
+{
+  "title": "Trance Radio",
+  "shows": [
+    {
+      "id": "gdjb",
+      "name": "Global DJ Broadcast",
+      "host": "Markus Schulz",
+      "blurb": "Weekly two-hour mix blending progressive house, trance and darker Afterdark sounds.",
+      "appleId": 460107093
+    },
+    {
+      "id": "vonyc",
+      "name": "VONYC Sessions",
+      "host": "Paul van Dyk",
+      "blurb": "Uplifting trance, progressive and energetic electronic music, every week.",
+      "appleId": 351975870
+    },
+    {
+      "id": "pure-trance",
+      "name": "Pure Trance Radio",
+      "host": "Solarstone",
+      "blurb": "Melodic, hypnotic and classic-sounding progressive and uplifting trance.",
+      "search": "Pure Trance Radio Podcast with Solarstone"
+    },
+    {
+      "id": "fsoe",
+      "name": "Future Sound of Egypt",
+      "host": "Aly & Fila",
+      "blurb": "High-energy, uplifting and vocal trance, direct from Cairo.",
+      "feed": "https://feeds.soundcloud.com/users/soundcloud:users:9910169/sounds.rss",
+      "search": "Aly & Fila pres. Future Sound Of Egypt Radio"
+    },
+    {
+      "id": "resonation",
+      "name": "Resonation Radio",
+      "host": "Ferry Corsten",
+      "blurb": "Ferry Corsten's weekly hour of trance and progressive. Took over from Corsten's Countdown.",
+      "appleId": 361221823
+    },
+    {
+      "id": "asot",
+      "name": "A State of Trance",
+      "host": "Armin van Buuren",
+      "blurb": "The biggest weekly trance radio show. Full episodes aren't published as a podcast.",
+      "link": "https://www.astateoftrance.com/",
+      "linkLabel": "Listen on astateoftrance.com"
+    },
+    {
+      "id": "abgt",
+      "name": "Group Therapy",
+      "host": "Above & Beyond",
+      "blurb": "Progressive trance, melodic house and Anjunabeats releases. New episodes go to SoundCloud.",
+      "link": "https://soundcloud.com/aboveandbeyond",
+      "linkLabel": "Listen on SoundCloud"
+    }
+  ]
+}

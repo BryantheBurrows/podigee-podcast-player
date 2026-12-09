@@ -1,3 +1,32 @@
+# Trance Radio
+
+This fork is set up as a personal player for weekly progressive house and trance radio shows, with phone alerts when a new episode comes out.
+It's built on the Podigee Podcast Player below.
+
+**Live player:** https://bryantheburrows.github.io/podigee-podcast-player/
+
+- **Shows** are listed in [`radio/shows.json`](radio/shows.json). Each one has an Apple Podcasts ID, a search term or a feed address, so the checker can find the current feed even if a show changes host. Shows with `link` only (A State of Trance, Group Therapy) appear as link cards because their full episodes aren't published as podcasts.
+- **Every hour** the [Trance Radio workflow](.github/workflows/trance-radio.yml) runs `scripts/update-feeds.mjs`, which reads the feeds, saves the latest 25 episodes per show to `radio/data/`, sends an alert for each new episode, and publishes the site to GitHub Pages.
+- **The player page** (`radio/app/`) marks unheard episodes from the last 14 days as *New*, remembers where you stopped in each mix, and can filter by show. A tap on an alert opens the episode.
+
+### One-time setup
+
+1. **Pages:** Settings → Pages → *Build and deployment* → Source: **GitHub Actions**.
+2. **Alerts:** install the free [ntfy](https://ntfy.sh) app on your phone and subscribe to a private topic name, for example `trance-radio-` followed by random letters and numbers. Then add it to the repo: Settings → Secrets and variables → Actions → *New repository secret* → name `NTFY_TOPIC`, value = the topic name. Anyone who knows the name could subscribe, so keep it hard to guess.
+3. **Actions:** open the Actions tab and allow workflows to run on this fork, then run *Trance Radio* once with *Run workflow*.
+
+The first run only remembers the current episodes; alerts start with the next new one.
+
+### Locally
+
+```
+npm install
+npm run feeds          # fetch the latest episodes into radio/data/
+npm run site:preview   # build everything and open the player at http://localhost:8082
+```
+
+---
+
 # Podigee Podcast Player
 
 The Podigee Podcast Player is a state of the art web audio player specially crafted for listening to podcasts.

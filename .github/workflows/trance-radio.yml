@@ -1,0 +1,74 @@
+# Every hour: check the shows' podcast feeds, send a phone alert for new
+# episodes, and publish the player to GitHub Pages.
+#
+# One-time setup (see README → "Trance Radio"):
+#   1. Settings → Pages → Source: "GitHub Actions"
+#   2. Settings → Secrets and variables → Actions → New secret NTFY_TOPIC
+#   3. Actions tab → enable workflows for this fork
+
+name: Trance Radio
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [master]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: trance-radio
+  cancel-in-progress: false
+
+jobs:
+  update-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Check feeds and send alerts
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+        run: node scripts/update-feeds.mjs
+
+      - name: Save what was seen
+        run: |
+          if [ -n "$(git status --porcelain radio/data)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add radio/data
+            git commit -m "Update episodes [skip ci]"
+            git pull --rebase --autostash
+            git push
+          fi
+
+      - name: Build the player and site
+        run: |
+          npm run build
+          node scripts/build-site.mjs
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4

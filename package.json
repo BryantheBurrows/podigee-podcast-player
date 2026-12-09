@@ -32,7 +32,10 @@
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
     "build:dev": "node scripts/build.mjs --dev",
-    "preview": "vite preview --outDir . --port 8081 --open /demo/"
+    "preview": "vite preview --outDir . --port 8081 --open /demo/",
+    "feeds": "node scripts/update-feeds.mjs",
+    "site": "node scripts/build.mjs && node scripts/build-site.mjs",
+    "site:preview": "npm run site && vite preview --outDir site --port 8082 --open /"
   },
   "engines": {
     "node": ">=22"
@@ -48,6 +51,7 @@
     "vtt.js": "^0.13.0"
   },
   "devDependencies": {
+    "fast-xml-parser": "^5.12.1",
     "sass": "^1.109.0",
     "vite": "^8.4.2"
   }

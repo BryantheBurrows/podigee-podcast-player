@@ -5,3 +5,5 @@ staging-examples/
 dev/
 build/
 aws.json
+
+site/
