@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-09
+
+### Changed
+
+- Build tooling modernised: Gulp, Browserify and node-sass replaced by Vite and Dart Sass; requires Node.js 22+
+- All CoffeeScript converted to modern JavaScript (ES modules and classes)
+- Sass moved from `@import` to `@use` modules; compiled CSS is unchanged
+- Dependencies updated (jQuery 4, lodash 4.18, tinycolor2 1.6, urijs 1.19); `npm audit` reports no known vulnerabilities
+- Self-contained demo page with local sample media in `demo/`
+
+### Removed
+
+- Internet Explorer support (CustomEvent and VTTCue polyfills)
+
+### Fixes
+
+- Themes using a self-closing `<progressbar/>` tag rendered incorrectly with jQuery 3.5+
+- Switching to a playlist episode without a `url` threw an error, left the new episode paused and kept the previous episode's buttons
+- Unclosed tag in the legacy theme and invalid closing tag in the iframe HTML
+
 ## 2018-06-04
 
 ### Added

@@ -1,4 +1,5 @@
-@import 'variables';
+@use "sass:color";
+@use 'variables' as *;
 
 .podcast-player {
   &,
@@ -287,7 +288,7 @@
           }
 
           &.active {
-            background-color: lighten($highlight2, 55%);
+            background-color: color.to-gamut(color.adjust($highlight2, $lightness: 55%, $space: hsl), $method: clip);
           }
 
           img {

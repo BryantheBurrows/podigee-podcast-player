@@ -42,7 +42,7 @@ You can find some details on how to create your own theme [here](docs/theming.md
 
 ## Compatibility
 
-We aim to always support the latest 2-3 versions of modern browsers. Internet Explorer is fully supported from version 11 on. Version 9 is not officially supported, but basic playback should work fine there too.
+We aim to support the latest 2-3 versions of modern browsers (Chrome, Edge, Firefox, Safari). Internet Explorer is no longer supported.
 
 ## Usage
 
@@ -94,37 +94,29 @@ We are [Podigee](https://www.podigee.com "The Podcast Hosting Platform"), an awe
 
 If you would like to propose new features or have found a bug, please use [Github issues](https://github.com/podigee/podigee-podcast-player/issues) to tell us.
 
-### Installing the dev dependencies
+### Development
 
-# Assuming nodejs is installed
-
-## Install dependencies
-
-Install yarn: https://yarnpkg.com/en/docs/install
+You need [Node.js](https://nodejs.org/) 22 or newer (there's an `.nvmrc` if you use nvm).
 
 ```
-yarn install
+npm install        # install dependencies
+npm run dev        # build, start a local server on http://localhost:8081 and open the demo page
+npm run build      # production build into build/
+npm run build:dev  # readable, unminified build into build/
 ```
 
-## Run dev server (also watches and builds assets live)
+`npm run dev` rebuilds the player and reloads the browser whenever a file in `src/` changes.
 
-```
-gulp serve
-```
+The demo page in `demo/` uses local sample audio, covers, chapter marks and a transcript, so it works offline.
+Try other themes with `?theme=default-dark`, `?theme=minimal` or `?theme=legacy`, and `demo/direct.html` for direct (no iframe) mode.
 
-## Build dev assets
+#### How the build works
 
-```
-gulp dev
-```
-
-## Build production assets
-
-```
-gulp build
-```
-
-Open http://0.0.0.0:8081/ in your browser.
+- JavaScript lives in `src/javascripts` as ES modules and is bundled by [Vite](https://vite.dev/) into three files in `build/javascripts/`:
+  `podigee-podcast-player.js` (the embed loader), `podigee-podcast-player-embed.js` (the player inside the iframe) and `podigee-podcast-player-direct.js` (direct mode).
+- Styles are written in Sass (`src/stylesheets`, `src/themes/*/index.scss`) and compiled with [Dart Sass](https://sass-lang.com/dart-sass/).
+- The output keeps the same file names and folder layout as before, so existing embed codes keep working.
+- The build scripts are in `scripts/build.mjs` and `scripts/dev.mjs`.
 
 ## License
 

@@ -1,0 +1,43 @@
+{
+  "options": { "theme": "default" },
+  "extensions": { "SubscribeBar": { "disabled": true } },
+  "podcast": {
+    "title": "Demo Podcast",
+    "episodes": [
+      {
+        "media": { "mp3": "../demo/episode-1.mp3" },
+        "coverUrl": "../demo/cover-1.jpg",
+        "title": "Episode 1: Hello, player",
+        "subtitle": "A short demo episode",
+        "description": "<p>This is the demo episode used to test the modernised player.</p>",
+        "chaptermarks": [
+          { "start": "00:00:00", "title": "Welcome" },
+          { "start": "00:00:25", "title": "Chapter marks" },
+          { "start": "00:00:45", "title": "Goodbye" }
+        ],
+        "transcript": "../demo/transcript-1.vtt"
+      },
+      {
+        "media": { "mp3": "../demo/episode-2.mp3" },
+        "coverUrl": "../demo/cover-2.jpg",
+        "title": "Episode 2: A second episode",
+        "subtitle": "For testing the playlist",
+        "description": "<p>The second demo episode.</p>"
+      }
+    ]
+  },
+  "episode": {
+    "media": { "mp3": "../demo/episode-1.mp3" },
+    "coverUrl": "../demo/cover-1.jpg",
+    "title": "Episode 1: Hello, player",
+    "subtitle": "A short demo episode",
+    "url": "https://github.com/BryantheBurrows/podigee-podcast-player",
+    "description": "<p>This is the demo episode used to test the modernised player.</p>",
+    "chaptermarks": [
+      { "start": "00:00:00", "title": "Welcome" },
+      { "start": "00:00:25", "title": "Chapter marks" },
+      { "start": "00:00:45", "title": "Goodbye" }
+    ],
+    "transcript": "../demo/transcript-1.vtt"
+  }
+}
