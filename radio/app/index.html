@@ -129,6 +129,7 @@
 <div class="stage-view" id="stage" role="dialog" aria-modal="true" aria-labelledby="sv-title" hidden>
   <div class="sv-light" aria-hidden="true">
     <canvas class="sv-trip" id="sv-trip"></canvas>
+    <canvas class="sv-milk" id="sv-milk"></canvas>
     <div class="sv-dots"></div>
     <div class="sv-bar s1"></div><div class="sv-bar s2"></div><div class="sv-bar s3"></div><div class="sv-bar s4"></div><div class="sv-bar s5"></div>
     <div class="sv-ring"></div>
@@ -141,6 +142,7 @@
     </button>
     <div class="sv-top-right">
       <button class="sv-btn trip-btn" id="sv-trip-btn" type="button" role="switch" aria-checked="true" aria-label="Trippy visuals"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.2" fill="currentColor"/><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 2.4"/><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Trip</span></button>
+      <button class="sv-btn" id="sv-next-look" type="button" aria-label="Next look" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h11a5 5 0 0 1 0 10H9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 4 4 7l3 3M11 14l-3 3 3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Next look</span></button>
       <button class="sv-btn" id="sv-tv" type="button" aria-label="Show the visuals on a TV"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 21h8M12 17v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Show on TV</span></button>
       <button class="sv-btn bt-btn" type="button" aria-haspopup="true" aria-label="Play through Bluetooth or another speaker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7.5l10 9-5 4.5V3l5 4.5-10 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Bluetooth</span></button>
       <span class="sv-onair" id="sv-onair" hidden>Casting</span>

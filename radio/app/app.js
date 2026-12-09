@@ -1163,13 +1163,17 @@ function tripInit() {
 }
 function tripActive() { return TRIP.on && !reducedMotion.matches && !SV.stage.hidden }
 function tripApplyMode() {
-  const on = TRIP.on && !reducedMotion.matches && TRIP.ok !== false
+  const on = TRIP.on && !reducedMotion.matches && (TRIP.ok !== false || milkReady())
   SV.stage.classList.toggle('trip', on)
-  const b = $('sv-trip-btn'); b.setAttribute('aria-checked', String(on)); b.hidden = reducedMotion.matches || TRIP.ok === false
+  SV.stage.classList.toggle('milk', on && milkReady())
+  $('sv-next-look').hidden = !(on && milkReady())
+  const b = $('sv-trip-btn'); b.setAttribute('aria-checked', String(on)); b.hidden = reducedMotion.matches || (TRIP.ok === false && !milkReady())
 }
 function tripStart() {
   tripApplyMode()
-  if (!tripActive() || !tripInit()) { tripApplyMode(); return }
+  if (!tripActive()) return
+  milkLoad()
+  if (!tripInit() && !milkReady()) { tripApplyMode(); return }
   if (!TRIP.raf) { TRIP.last = performance.now(); TRIP.raf = requestAnimationFrame(tripFrame) }
 }
 function tripStop() { if (TRIP.raf) cancelAnimationFrame(TRIP.raf); TRIP.raf = 0 }
@@ -1189,6 +1193,8 @@ function tripFrame(ts) {
   TRIP.h = hi > TRIP.h ? hi : TRIP.h * 0.8
   TRIP.f = kick > 0.66 ? 1 : TRIP.f * 0.8
   TRIP.t += dt * (playing ? 1 + TRIP.h * 0.6 : 0.2)
+  if (milkReady()) { milkDraw(now, kick, hi, playing); TRIP.raf = requestAnimationFrame(tripFrame); return }
+  if (!TRIP.gl) { TRIP.raf = requestAnimationFrame(tripFrame); return }
   const gl = TRIP.gl, c = TRIP.canvas
   const w = c.clientWidth, h = c.clientHeight
   const scale = Math.min(window.devicePixelRatio || 1, Math.sqrt(700000 / Math.max(1, w * h)))
@@ -1252,3 +1258,97 @@ $('sv-tv').addEventListener('click', () => {
   $('ch-steps').innerHTML = h.steps.map((t) => `<li>${esc(t)}</li>`).join('')
   const d = $('cast-help'); if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '')
 })
+
+// ---------- MilkDrop visuals (Butterchurn, open source, MIT) ----------
+// Butterchurn is the WebGL port of Winamp's MilkDrop. The podcast audio comes
+// from other sites, so the page can't analyse it live; instead each frame we
+// rebuild a waveform from the episode's beat map (kick → bass, highs → treble)
+// and hand it to Butterchurn, so the presets move with this exact track.
+// Every track gets its own preset; a drop after a breakdown jumps to a new one.
+const MILK_JS = 'https://cdn.jsdelivr.net/npm/butterchurn@2.6.7/lib/butterchurn.min.js'
+const MILK_PRESETS_JS = 'https://cdn.jsdelivr.net/npm/butterchurn-presets@2.4.7/lib/butterchurnPresets.min.js'
+const MILK = { state: 'idle', viz: null, presets: null, names: [], canvas: $('sv-milk'), key: '', idx: 0, offset: 0,
+  fast: 0, slow: 0, lastSwitch: 0, w: 0, h: 0, n: 1024, bytes: null, L: null, R: null, phase: 0 }
+function milkReady() { return MILK.state === 'ready' }
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const el = document.createElement('script')
+    el.src = src; el.async = true; el.crossOrigin = 'anonymous'
+    const timer = setTimeout(() => reject(new Error('timeout')), 15000)
+    el.onload = () => { clearTimeout(timer); resolve() }
+    el.onerror = () => { clearTimeout(timer); reject(new Error('failed')) }
+    document.head.appendChild(el)
+  })
+}
+async function milkLoad() {
+  if (MILK.state !== 'idle') return
+  if (typeof WebGL2RenderingContext === 'undefined') { MILK.state = 'failed'; return }
+  MILK.state = 'loading'
+  try {
+    await loadScript(MILK_JS)
+    await loadScript(MILK_PRESETS_JS)
+    const bc = window.butterchurn && (window.butterchurn.default || window.butterchurn)
+    const bp = window.butterchurnPresets && (window.butterchurnPresets.default || window.butterchurnPresets)
+    MILK.presets = bp.getPresets()
+    MILK.names = Object.keys(MILK.presets).sort()
+    if (!MILK.names.length) throw new Error('no presets')
+    const AC = window.AudioContext || window.webkitAudioContext
+    const ac = new AC()
+    const w = MILK.canvas.clientWidth || innerWidth, h = MILK.canvas.clientHeight || innerHeight
+    MILK.viz = bc.createVisualizer(ac, MILK.canvas, { width: w, height: h, pixelRatio: 1, textureRatio: 1 })
+    MILK.bytes = new Uint8Array(MILK.n); MILK.L = new Uint8Array(MILK.n); MILK.R = new Uint8Array(MILK.n)
+    MILK.state = 'ready'
+    tripApplyMode()
+  } catch (error) {
+    console.warn('MilkDrop visuals unavailable, using the built-in tunnel', error)
+    MILK.state = 'failed'
+    tripApplyMode()
+  }
+}
+function milkPick(blend) {
+  const i = (MILK.idx + MILK.offset) % MILK.names.length
+  try { MILK.viz.loadPreset(MILK.presets[MILK.names[i]], blend) } catch (error) { console.warn('Preset failed', error) }
+  MILK.lastSwitch = performance.now()
+}
+// a waveform whose bass, mids and treble follow the beat map
+function milkWave(kick, hi, playing) {
+  const n = MILK.n, b = MILK.bytes, L = MILK.L, R = MILK.R
+  const lvl = playing ? 1 : 0.15
+  const bass = (0.15 + kick * 0.85) * 92 * lvl
+  const mid = (0.1 + kick * 0.35 + hi * 0.45) * 34 * lvl
+  const treb = (0.05 + hi * 0.95) * 30 * lvl
+  MILK.phase += 0.37 + kick * 0.5
+  for (let j = 0; j < n; j++) {
+    const x = j / n
+    const lo = Math.sin(2 * Math.PI * (3 * x) + MILK.phase) * bass
+    const md = Math.sin(2 * Math.PI * (29 * x) + MILK.phase * 3.1) * mid
+    const nz = (Math.random() * 2 - 1) * treb
+    const nz2 = (Math.random() * 2 - 1) * treb
+    b[j] = Math.max(0, Math.min(255, 128 + lo + md + nz))
+    L[j] = Math.max(0, Math.min(255, 128 + lo + md * 0.9 + nz))
+    R[j] = Math.max(0, Math.min(255, 128 + lo * 0.96 + md + nz2))
+  }
+}
+function milkDraw(now, kick, hi, playing) {
+  const c = MILK.canvas
+  const w = c.clientWidth, h = c.clientHeight
+  const scale = Math.min(window.devicePixelRatio || 1, Math.sqrt(650000 / Math.max(1, w * h)))
+  const W = Math.max(2, Math.round(w * scale)), H = Math.max(2, Math.round(h * scale))
+  if (W !== MILK.w || H !== MILK.h) { MILK.w = W; MILK.h = H; c.width = W; c.height = H; MILK.viz.setRendererSize(W, H) }
+  // one preset per track (or per 10-minute section), always the same for that track
+  const seg = segs.kind === 'track' ? segIndex(now) : Math.floor(now / 600)
+  const key = `${current?.id}|${seg}`
+  if (key !== MILK.key) {
+    const first = !MILK.key
+    MILK.key = key; MILK.idx = hashNum(key) % MILK.names.length; MILK.offset = 0
+    milkPick(first ? 0 : 2.7)
+  }
+  // drop detection: a surge of kicks after a quieter stretch
+  MILK.fast = MILK.fast * 0.9 + kick * 0.1
+  MILK.slow = MILK.slow * 0.995 + kick * 0.005
+  if (playing && MILK.fast > 0.55 && MILK.slow < 0.3 && performance.now() - MILK.lastSwitch > 20000) { MILK.offset++; milkPick(0.6) }
+  milkWave(kick, hi, playing)
+  try { MILK.viz.render({ audioLevels: { timeByteArray: MILK.bytes, timeByteArrayL: MILK.L, timeByteArrayR: MILK.R } }) }
+  catch (error) { console.warn('MilkDrop render failed', error); MILK.state = 'failed'; tripApplyMode() }
+}
+$('sv-next-look').addEventListener('click', () => { if (!milkReady()) return; MILK.offset++; milkPick(1.2) })

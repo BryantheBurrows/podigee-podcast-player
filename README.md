@@ -150,3 +150,7 @@ Try other themes with `?theme=default-dark`, `?theme=minimal` or `?theme=legacy`
 ## License
 
 [MIT](https://github.com/podigee/podigee-podcast-player/blob/master/LICENSE)
+
+## Credits
+
+Stage-view visuals use [Butterchurn](https://github.com/jberg/butterchurn) (MIT), the WebGL port of MilkDrop, with presets from [butterchurn-presets](https://github.com/jberg/butterchurn-presets), loaded from jsDelivr. They are driven by each episode's beat map.
