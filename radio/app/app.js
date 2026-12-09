@@ -618,11 +618,13 @@ function openStage() {
   SV.exit.hidden = isReceiver
   updateStageEpisode()
   updateDeck(); setDeckState(); vizKick()
+  tripStart()
   wakeStage()
   ;(isReceiver ? SV.toggle : SV.exit).focus({ preventScroll: true })
 }
 function closeStage() {
   SV.stage.hidden = true
+  tripStop()
   document.documentElement.style.overflow = ''
   $('list-heading').scrollIntoView({ block: 'start' })
   ;(lastFocus && document.contains(lastFocus) ? lastFocus : $('open-stage')).focus({ preventScroll: true })
@@ -1078,9 +1080,175 @@ function castHelpFor() {
 }
 function openCastHelp() {
   const h = castHelpFor()
+  $('ch-title').textContent = 'Can’t see your TV or speaker?'
   $('ch-lead').textContent = h.lead
   $('ch-steps').innerHTML = h.steps.map((t) => `<li>${esc(t)}</li>`).join('')
   const d = $('cast-help')
   if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '')
 }
 $('cast-help').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close() })
+
+// ---------- Trip mode: beat-driven shader visuals for the stage view ----------
+// A kaleidoscope tunnel that punches in on every kick, splits its colours and
+// glitches on the highs. Each track gets its own folds, spin and palette.
+// Strobes are capped low, and it stays off for people who prefer reduced motion.
+const TRIP_FRAG = `precision mediump float;
+uniform vec2 uRes; uniform float uT, uK, uH, uF, uSeed; uniform vec3 uShow;
+#define PI 3.14159265
+vec3 pal(float t, vec3 d) { return 0.5 + 0.5 * cos(6.28318 * (t + d)); }
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+vec3 scene(vec2 uv) {
+  float segs = floor(5.0 + mod(uSeed * 37.0, 5.0));
+  float dir = fract(uSeed * 7.0) < 0.5 ? 1.0 : -1.0;
+  uv *= 1.0 - uK * 0.18;
+  uv = rot(uT * 0.08 * dir + uH * 0.3) * uv;
+  float r = length(uv);
+  float a = atan(uv.y, uv.x);
+  float seg = PI * 2.0 / segs;
+  a = abs(mod(a, seg) - seg * 0.5);
+  vec2 k = vec2(cos(a), sin(a)) * r;
+  float z = 0.35 / (r + 0.02) + uT * (0.55 + uK * 1.6);
+  float rings = sin(z * 6.0 - uK * 3.0);
+  float spokes = sin(a * segs * 2.0 + z * 1.5 + uT * 0.8 * dir);
+  float grid = sin(k.x * 18.0 + uT) * sin(k.y * 18.0 - uT * 1.3);
+  float m1 = fract(uSeed * 13.0), m2 = fract(uSeed * 29.0);
+  float v = mix(rings, spokes, m1) + grid * (0.25 + m2 * 0.5) * (0.5 + uH);
+  float glow = smoothstep(0.3, 0.8, v * 0.5 + 0.5);
+  vec3 col = pal(z * 0.07 + uT * 0.03 + uSeed, vec3(0.0, 0.33, 0.67) + uSeed);
+  col = mix(col, uShow, 0.4) * glow;
+  float line = 1.0 - smoothstep(0.0, 0.07 + uH * 0.05, abs(v));
+  col += mix(vec3(1.0), uShow, 0.5) * line * (0.35 + uK * 0.9);
+  col += uShow * smoothstep(0.08, 0.0, abs(fract(z * 0.5) - 0.5) - 0.02) * uK * 1.3;
+  col *= smoothstep(0.0, 0.28, r);
+  col += uShow * 0.3 * exp(-r * 6.0) * (0.4 + uK);
+  return col;
+}
+void main() {
+  vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
+  float band = floor(gl_FragCoord.y / uRes.y * 24.0);
+  float g = step(0.8, hash(vec2(band, floor(uT * 12.0)))) * smoothstep(0.35, 0.9, uH);
+  uv.x += (hash(vec2(band, floor(uT * 20.0))) - 0.5) * 0.22 * g;
+  float ca = 0.004 + uK * 0.022;
+  vec3 col = vec3(scene(uv * (1.0 + ca)).r, scene(uv).g, scene(uv * (1.0 - ca)).b);
+  col += vec3(1.0, 0.95, 0.9) * uF * 0.16;
+  col *= 0.93 + 0.07 * sin(gl_FragCoord.y * 1.6);
+  vec2 q = gl_FragCoord.xy / uRes;
+  col *= 0.3 + 0.7 * pow(16.0 * q.x * q.y * (1.0 - q.x) * (1.0 - q.y), 0.25);
+  gl_FragColor = vec4(col, 1.0);
+}`
+const TRIP = { canvas: $('sv-trip'), gl: null, u: null, raf: 0, t: 0, last: 0, k: 0, h: 0, f: 0, show: '', rgb: [0.7, 0.6, 0.95],
+  on: store.read('trip', true), ok: null }
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+function tripInit() {
+  if (TRIP.ok !== null) return TRIP.ok
+  try {
+    const gl = TRIP.canvas.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'high-performance' })
+    if (!gl) throw new Error('no webgl')
+    const sh = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x }
+    const prog = gl.createProgram()
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, 'attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }'))
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, TRIP_FRAG))
+    gl.linkProgram(prog)
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog))
+    gl.useProgram(prog)
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
+    const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
+    TRIP.u = Object.fromEntries(['uRes', 'uT', 'uK', 'uH', 'uF', 'uSeed', 'uShow'].map((n) => [n, gl.getUniformLocation(prog, n)]))
+    TRIP.gl = gl; TRIP.ok = true
+    TRIP.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); TRIP.ok = false; tripApplyMode() })
+  } catch (error) { console.warn('Trip visuals unavailable', error); TRIP.ok = false }
+  return TRIP.ok
+}
+function tripActive() { return TRIP.on && !reducedMotion.matches && !SV.stage.hidden }
+function tripApplyMode() {
+  const on = TRIP.on && !reducedMotion.matches && TRIP.ok !== false
+  SV.stage.classList.toggle('trip', on)
+  const b = $('sv-trip-btn'); b.setAttribute('aria-checked', String(on)); b.hidden = reducedMotion.matches || TRIP.ok === false
+}
+function tripStart() {
+  tripApplyMode()
+  if (!tripActive() || !tripInit()) { tripApplyMode(); return }
+  if (!TRIP.raf) { TRIP.last = performance.now(); TRIP.raf = requestAnimationFrame(tripFrame) }
+}
+function tripStop() { if (TRIP.raf) cancelAnimationFrame(TRIP.raf); TRIP.raf = 0 }
+function tripFrame(ts) {
+  TRIP.raf = 0
+  if (!tripActive() || document.hidden) return
+  const dt = Math.min(0.1, (ts - TRIP.last) / 1000); TRIP.last = ts
+  const playing = isPlaying()
+  const now = position()
+  // beat: from the episode's beat map, or a gentle 128 BPM pulse when there's none yet
+  let kick = 0, hi = 0
+  if (playing && vizOn) {
+    if (beatMap) { const v = beatMap[Math.floor(now * VIZ_FPS)] || 0; kick = (v >> 4) / 15; hi = (v & 15) / 15 }
+    else { const ph = (now * 128 / 60) % 1; kick = Math.pow(1 - ph, 6) * 0.7; hi = 0.25 + 0.2 * Math.sin(now * 3) }
+  }
+  TRIP.k = kick > TRIP.k ? kick : TRIP.k * 0.86
+  TRIP.h = hi > TRIP.h ? hi : TRIP.h * 0.8
+  TRIP.f = kick > 0.66 ? 1 : TRIP.f * 0.8
+  TRIP.t += dt * (playing ? 1 + TRIP.h * 0.6 : 0.2)
+  const gl = TRIP.gl, c = TRIP.canvas
+  const w = c.clientWidth, h = c.clientHeight
+  const scale = Math.min(window.devicePixelRatio || 1, Math.sqrt(700000 / Math.max(1, w * h)))
+  const W = Math.max(1, Math.round(w * scale)), H = Math.max(1, Math.round(h * scale))
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; gl.viewport(0, 0, W, H) }
+  const show = getComputedStyle(document.documentElement).getPropertyValue('--show').trim()
+  if (show !== TRIP.show) {
+    TRIP.show = show
+    const m = show.match(/^#([0-9a-f]{6})$/i)
+    if (m) TRIP.rgb = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255)
+  }
+  const seg = segs.kind === 'track' ? segIndex(now) : Math.floor(now / 120)
+  gl.uniform2f(TRIP.u.uRes, W, H)
+  gl.uniform1f(TRIP.u.uT, TRIP.t)
+  gl.uniform1f(TRIP.u.uK, TRIP.k); gl.uniform1f(TRIP.u.uH, TRIP.h); gl.uniform1f(TRIP.u.uF, TRIP.f)
+  gl.uniform1f(TRIP.u.uSeed, (hashNum(`${current?.id}|${seg}`) % 10007) / 10007)
+  gl.uniform3f(TRIP.u.uShow, ...TRIP.rgb)
+  gl.drawArrays(gl.TRIANGLES, 0, 3)
+  TRIP.raf = requestAnimationFrame(tripFrame)
+}
+$('sv-trip-btn').addEventListener('click', () => { TRIP.on = !TRIP.on; store.write('trip', TRIP.on); if (TRIP.on) tripStart(); else { tripStop(); tripApplyMode() } })
+document.addEventListener('visibilitychange', () => { if (!document.hidden && tripActive()) tripStart() })
+reducedMotion.addEventListener?.('change', () => { if (SV.stage.hidden) return; tripStop(); tripStart() })
+
+// ---------- Show the visuals on a TV ----------
+// Cast and AirPlay buttons send the audio only; to put the stage view itself on
+// the TV (picture and sound together) the device mirrors its screen.
+function tvHelpFor() {
+  const ua = navigator.userAgent
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
+  const mac = /Macintosh/.test(ua) && !ios
+  const android = /Android/.test(ua)
+  const chrome = !!window.chrome && !ios
+  if (ios) return { lead: 'Mirror your screen to the TV: the visuals and the music go together, in sync.', steps: [
+    'Open Control Center (swipe down from the top-right corner) and tap Screen Mirroring (the two overlapping rectangles).',
+    'Pick your TV (an LG with AirPlay shows up by name). Type the code the TV shows the first time.',
+    'Come back here and turn your phone sideways: the stage view fills the TV.',
+    'If you already sent the audio with Cast to device, that’s fine — mirroring takes over the sound too.',
+  ] }
+  if (mac) return { lead: 'Mirror this Mac to the TV: the visuals and the music go together.', steps: [
+    'Click Control Center in the menu bar (the two switches icon) › Screen Mirroring, and pick your TV.',
+    'In the same menu pick the mirror option (Mirror Built-in Display), not Use As Separate Display, so the TV shows this window.',
+    'Press F or double-click the stage view to fill the screen.',
+    chrome ? 'In Chrome you can also use ⋮ › Cast… › Cast tab, if your TV has Google Cast.' : 'For a Google Cast TV, open the site in Chrome and use ⋮ › Cast… › Cast tab.',
+  ] }
+  if (android) return { lead: 'Cast your screen to the TV: the visuals and the music go together.', steps: [
+    'Swipe down twice from the top and tap Screen Cast / Smart View / Cast (the name depends on your phone).',
+    'Pick your TV. LG TVs from 2024 (or updated to webOS 24) appear under Google Cast; older LGs use Screen Share (Miracast).',
+    'Come back here and turn your phone sideways.',
+  ] }
+  return { lead: 'Put this window on the TV: the visuals and the music go together.', steps: [
+    chrome ? 'In Chrome open ⋮ › Cast… › Sources › Cast tab, then pick your TV.' : 'Open the site in Chrome, then ⋮ › Cast… › Sources › Cast tab.',
+    'On Windows you can also press Windows key + K to mirror to a Miracast TV such as an LG.',
+    'Press F or double-click the stage view to fill the screen.',
+  ] }
+}
+$('sv-tv').addEventListener('click', () => {
+  const h = tvHelpFor()
+  $('ch-title').textContent = 'Show the visuals on your TV'
+  $('ch-lead').textContent = h.lead
+  $('ch-steps').innerHTML = h.steps.map((t) => `<li>${esc(t)}</li>`).join('')
+  const d = $('cast-help'); if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '')
+})
