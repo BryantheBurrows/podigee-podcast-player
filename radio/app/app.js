@@ -298,6 +298,11 @@ function parseTracklist(desc, duration) {
   return { timed: timed.length >= 3 && ordered && fits ? timed : [], plain }
 }
 
+function isPlaying() {
+  if (cast.active) return cast.playing
+  const app = podigeeApp()
+  return !!app && !app.player.media.paused
+}
 function duration() {
   const app = podigeeApp()
   const d = app && Number.isFinite(app.player.media.duration) ? app.player.media.duration : 0
@@ -305,7 +310,7 @@ function duration() {
 }
 function position() {
   if (dragT != null) return dragT
-  if (cast.active) return cast.t
+  if (cast.active) return cast.t + (cast.playing ? (performance.now() - cast.at) / 1000 : 0)
   const app = podigeeApp()
   if (!app) return resumeAt(current?.id) || 0
   const p = app.player
@@ -383,7 +388,7 @@ function updateDeck() {
 function seek(t) {
   const d = duration()
   t = Math.max(0, d ? Math.min(t, d - 1) : t)
-  if (cast.active) { castSend({ type: 'seek', t }); cast.t = t; updateDeck(); return }
+  if (cast.active) { castSend({ type: 'seek', t }); cast.t = t; cast.at = performance.now(); updateDeck(); return }
   const app = podigeeApp()
   if (!app) return
   app.player.setCurrentTime(t || 0.001)
@@ -414,7 +419,7 @@ function attachDeck(audio) {
 
 D.toggle.addEventListener('click', () => togglePlay())
 function togglePlay() {
-  if (cast.active) { castSend({ type: 'toggle' }); cast.playing = !cast.playing; setDeckState(); return }
+  if (cast.active) { castSend({ type: 'toggle' }); return }
   const app = podigeeApp()
   if (!app) return
   if (app.player.media.paused) app.player.play(); else app.player.pause()
@@ -532,17 +537,16 @@ function styleFor(ep, trackIndex) {
 
 function vizFrame() {
   vizRaf = 0
-  const app = podigeeApp()
-  const a = app && app.player.media
-  if (!vizOn || !a || a.paused || !beatMap) { setVizIdle(); return }
-  const i = Math.floor(a.currentTime * VIZ_FPS)
+  if (!vizOn || !isPlaying() || !beatMap) { setVizIdle(); return }
+  const now = position()
+  const i = Math.floor(now * VIZ_FPS)
   const v = beatMap[i] || 0
   const kick = (v >> 4) / 15, hi = (v & 15) / 15
   // fast attack, smooth release
   env.k = kick > env.k ? kick : env.k * 0.86
   env.h = hi > env.h ? hi : env.h * 0.8
   env.f = kick > 0.66 ? 1 : env.f * 0.82
-  const st = styleFor(current, segs.kind === 'track' ? segIndex(a.currentTime) : Math.floor(a.currentTime / 120))
+  const st = styleFor(current, segs.kind === 'track' ? segIndex(now) : Math.floor(now / 120))
   const others = (x) => x * st.split + env.h * (1 - st.split)
   const k = [others(env.k), others(env.k), others(env.k)]
   k[st.lead] = env.k
@@ -558,8 +562,7 @@ function setVizIdle() {
   D.deck.style.removeProperty('--k2')
 }
 function vizKick() {
-  const app = podigeeApp()
-  const playing = app && !app.player.media.paused
+  const playing = isPlaying()
   const active = vizOn && playing && !!beatMap && !document.hidden
   document.body.classList.toggle('beat', active)
   SV.stage.classList.toggle('live', active)
@@ -716,65 +719,146 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true }, 3200)
 }
 
-// ---------- Cast to a TV ----------
-// Chrome (desktop and Android) can open this page on a Chromecast or Cast-enabled
-// TV through the Presentation API: the TV plays the episode and shows the stage
-// view, and this device becomes the remote. Safari gets AirPlay for the audio.
-const cast = { active: false, conn: null, t: 0, playing: false, req: null }
+// ---------- Cast to a device ----------
+// Chrome (desktop and Android): the official Google Cast SDK sends the episode
+// stream to a Chromecast, Google TV, Nest speaker or Cast-enabled TV, with the
+// show's artwork on screen; this device stays the remote and keeps the visuals.
+// Safari (iPhone, iPad, Mac): AirPlay picker for the audio.
+const cast = { active: false, t: 0, at: 0, playing: false, device: '' }
 const castButtons = [...document.querySelectorAll('.cast-btn')]
-const receiverUrl = `${location.origin}${location.pathname}?cast=1`
-function castSend(msg) { try { cast.conn && cast.conn.state === 'connected' && cast.conn.send(JSON.stringify(msg)) } catch { /* connection dropped */ } }
+const GC = { ready: false, loading: false, ctx: null, player: null, ctrl: null }
+
 function setCastUi() {
   for (const b of castButtons) {
     b.hidden = isReceiver
-    const label = cast.active ? 'Stop casting' : 'Cast to TV'
+    const label = cast.active ? 'Stop casting' : 'Cast to device'
     const span = b.querySelector('.cast-label')
     if (span) span.textContent = label; else b.textContent = label
     b.setAttribute('aria-pressed', String(cast.active))
   }
   SV.onair.hidden = !cast.active
+  SV.onair.textContent = cast.device ? `Casting to ${cast.device}` : 'Casting'
 }
-function attachConnection(conn) {
-  cast.conn = conn
-  const onConnect = () => {
-    cast.active = true; setCastUi()
-    const app = podigeeApp()
-    if (app) app.player.pause()
-    if (current) castSend({ type: 'load', id: current.id, t: position(), play: true })
-    cast.playing = true; setDeckState()
-    toast('Playing on the TV. This screen is now the remote.')
-  }
-  conn.addEventListener('connect', onConnect)
-  if (conn.state === 'connected') onConnect()
-  conn.addEventListener('message', (e) => {
-    let m; try { m = JSON.parse(e.data) } catch { return }
-    if (m.type === 'status') { cast.t = m.t; cast.playing = m.playing; updateDeck(); setDeckState() }
+
+function castMime(ep) {
+  const t = String(ep.type || (ep.audio || '').split('?')[0].split('.').pop() || 'mp3').toLowerCase()
+  return { mp3: 'audio/mpeg', m4a: 'audio/mp4', mp4: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', opus: 'audio/ogg' }[t] || 'audio/mpeg'
+}
+function castLoad(ep, t) {
+  const session = GC.ctx && GC.ctx.getCurrentSession()
+  if (!session || !ep) return
+  const m = window.chrome.cast.media
+  const s = showsById.get(ep.show)
+  const info = new m.MediaInfo(ep.audio, castMime(ep))
+  info.streamType = m.StreamType.BUFFERED
+  const md = new m.MusicTrackMediaMetadata()
+  md.title = ep.title
+  md.artist = [s?.host, s?.name].filter(Boolean).join(' · ')
+  md.albumName = s?.name || ''
+  const img = safeUrl(ep.image) || safeUrl(s?.image)
+  if (img) md.images = [new window.chrome.cast.Image(img)]
+  info.metadata = md
+  const req = new m.LoadRequest(info)
+  req.currentTime = Math.max(0, t || 0)
+  req.autoplay = true
+  cast.t = req.currentTime; cast.at = performance.now(); cast.playing = true
+  setDeckState(); vizKick(); updateDeck()
+  session.loadMedia(req).catch(() => toast(`${cast.device || 'The device'} couldn't play this episode.`))
+}
+function castSend(msg) {
+  if (!cast.active || !GC.player) return
+  if (msg.type === 'load') castLoad(episodes.find((x) => x.id === msg.id), msg.t)
+  else if (msg.type === 'toggle') GC.ctrl.playOrPause()
+  else if (msg.type === 'seek') { GC.player.currentTime = Math.max(0, msg.t); GC.ctrl.seek() }
+}
+function castStarted() {
+  if (cast.active) return
+  const session = GC.ctx.getCurrentSession()
+  cast.device = (session && session.getCastDevice().friendlyName) || 'your device'
+  const resumeT = position()
+  const app = podigeeApp()
+  if (app) app.player.pause()
+  cast.active = true
+  setCastUi()
+  // joining a session that is already playing something: just follow it
+  if (GC.player.isMediaLoaded && GC.player.mediaInfo && GC.player.mediaInfo.contentId === current?.audio) {
+    cast.t = GC.player.currentTime; cast.at = performance.now(); cast.playing = !GC.player.isPaused
+    setDeckState(); vizKick()
+  } else if (current) castLoad(current, resumeT)
+  toast(`Playing on ${cast.device}. This screen is now the remote.`)
+}
+function castEnded() {
+  if (!cast.active) return
+  const t = position()
+  cast.active = false; cast.playing = false; cast.device = ''
+  setCastUi()
+  // carry on from the same spot here (paused, so nothing blasts out of the phone)
+  const app = podigeeApp()
+  if (app && current && t > 1) { positions[current.id] = { t, d: duration() }; try { app.player.setCurrentTime(t) } catch { /* not loaded yet */ } }
+  setDeckState(); vizKick(); updateDeck()
+}
+function initGoogleCast() {
+  const f = window.cast && window.cast.framework
+  if (!f || !window.chrome || !window.chrome.cast) return
+  GC.ctx = f.CastContext.getInstance()
+  GC.ctx.setOptions({
+    receiverApplicationId: window.chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID,
+    autoJoinPolicy: window.chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED,
   })
-  const end = () => { cast.active = false; cast.conn = null; setCastUi(); setDeckState(); updateDeck() }
-  conn.addEventListener('close', end); conn.addEventListener('terminate', end)
+  GC.player = new f.RemotePlayer()
+  GC.ctrl = new f.RemotePlayerController(GC.player)
+  const E = f.RemotePlayerEventType
+  GC.ctrl.addEventListener(E.IS_CONNECTED_CHANGED, () => { if (GC.player.isConnected) castStarted(); else castEnded() })
+  GC.ctrl.addEventListener(E.CURRENT_TIME_CHANGED, () => {
+    if (!cast.active) return
+    cast.t = GC.player.currentTime; cast.at = performance.now(); updateDeck()
+  })
+  GC.ctrl.addEventListener(E.IS_PAUSED_CHANGED, () => {
+    if (!cast.active) return
+    cast.playing = !GC.player.isPaused; cast.t = GC.player.currentTime; cast.at = performance.now()
+    setDeckState(); vizKick()
+  })
+  GC.ready = true
+  if (GC.player.isConnected) castStarted()
+}
+function loadGoogleCast() {
+  // The Cast SDK only works in Chrome-based browsers and says so itself (iPhone browsers are all Safari inside)
+  if (isReceiver || /iPhone|iPad|iPod/.test(navigator.userAgent)) return
+  GC.loading = true
+  window.__onGCastApiAvailable = (ok) => { GC.loading = false; if (ok) initGoogleCast() }
+  const s = document.createElement('script')
+  s.src = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1'
+  s.async = true
+  s.onerror = () => { GC.loading = false }
+  document.head.appendChild(s)
+}
+function airplayTarget() {
+  const app = podigeeApp()
+  const a = app && app.player.media
+  if (a) a.setAttribute('x-webkit-airplay', 'allow')
+  return a && typeof a.webkitShowPlaybackTargetPicker === 'function' ? a : null
 }
 async function castClick() {
-  if (cast.active) { try { cast.conn.terminate() } catch { /* already gone */ } return }
-  if ('PresentationRequest' in window) {
-    try {
-      cast.req = cast.req || new PresentationRequest([receiverUrl])
-      attachConnection(await cast.req.start())
-    } catch (error) {
-      if (error && error.name === 'NotFoundError') toast('No Cast device found. Check the TV or Chromecast is on the same Wi-Fi.')
-      else if (error && error.name !== 'AbortError') toast("Couldn't start casting. Try your browser's Cast or screen mirroring option.")
+  if (cast.active) { GC.ctx.endCurrentSession(true); return }
+  if (GC.ready) {
+    try { await GC.ctx.requestSession() } catch (error) {
+      if (error !== 'cancel' && error?.code !== 'cancel') toast('No device answered. Make sure your Chromecast or TV is on and on the same Wi-Fi.')
     }
     return
   }
-  const app = podigeeApp()
-  const audio = app && app.player.media
-  if (audio && typeof audio.webkitShowPlaybackTargetPicker === 'function') { audio.webkitShowPlaybackTargetPicker(); return }
-  toast('This browser can’t cast. Use Chrome, or AirPlay / screen mirroring from your phone to show the stage view on a TV.')
+  if (GC.loading) { toast('Casting is still getting ready — try again in a moment.'); return }
+  if ('WebKitPlaybackTargetAvailabilityEvent' in window || /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && !window.chrome) {
+    if (!current) { toast('Pick an episode first, then cast it.'); return }
+    const a = airplayTarget()
+    if (a) { a.webkitShowPlaybackTargetPicker(); return }
+    toast('Start the episode, then tap Cast again — or use AirPlay in Control Center.')
+    return
+  }
+  toast('This browser can’t cast. Open the site in Chrome (Android, Windows, Mac) or Safari (iPhone, Mac).')
 }
 castButtons.forEach((b) => b.addEventListener('click', castClick))
 setCastUi()
-if ('PresentationRequest' in window && !isReceiver) {
-  try { navigator.presentation.defaultRequest = new PresentationRequest([receiverUrl]) } catch { /* not supported */ }
-}
+loadGoogleCast()
 
 // Running on the TV: wait for the remote, play what it says, report back.
 if (isReceiver) {
