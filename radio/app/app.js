@@ -162,67 +162,96 @@ function select(ep, { autoplay = false, fromAlert = false } = {}) {
   render()
 }
 
-function mountPlayer(ep, s, autoplay) {
-  clearInterval(positionTimer)
+function podigeeEpisode(ep, s) {
   const notes = (ep.description || '').split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('')
+  return {
+    media: { [ep.type || 'mp3']: ep.audio },
+    title: esc(ep.title),
+    subtitle: esc([s?.name, s?.host].filter(Boolean).join(' · ')),
+    coverUrl: safeUrl(ep.image) || safeUrl(s?.image) || undefined,
+    url: safeUrl(ep.link) || undefined,
+    description: notes,
+  }
+}
+
+// The Podigee player inside the iframe (same site, so we can reach it), once it's ready.
+function podigeeApp() {
+  try {
+    const app = els.slot.querySelector('iframe')?.contentWindow?.player
+    return app && app.player && app.player.media && app.theme ? app : null
+  } catch { return null }
+}
+
+const resumeAt = (id) => {
+  const saved = positions[id]
+  return saved && saved.t > 30 && (!saved.d || saved.t / saved.d < 0.97) ? saved.t : 0
+}
+
+function mountPlayer(ep, s, autoplay) {
+  const app = podigeeApp()
+  if (app) {
+    // Switch inside the existing player. This runs straight from your tap, so
+    // browsers let the audio start (a freshly created player would be blocked).
+    try {
+      const p = app.player
+      p.pause()
+      app.episode = podigeeEpisode(ep, s)
+      app.theme.updateView()
+      p.loadFile()
+      p.setCurrentTime(resumeAt(ep.id) || 0.001)
+      if (autoplay) p.play()
+      app.initializeExtensions()
+      if (app.extensions.ProgressBar) app.extensions.ProgressBar.updateView()
+      watchPlayer()
+      return
+    } catch (error) {
+      console.warn('Switching episodes in place failed, reloading the player', error)
+    }
+  }
   window.trancePlayerConfig = {
     options: { theme: PLAYER_THEME },
     extensions: { Playlist: { disabled: true }, SubscribeBar: { disabled: true } },
     podcast: { title: s?.name || '' },
-    episode: {
-      media: { [ep.type || 'mp3']: ep.audio },
-      title: esc(ep.title),
-      subtitle: esc([s?.name, s?.host].filter(Boolean).join(' · ')),
-      coverUrl: safeUrl(ep.image) || safeUrl(s?.image) || undefined,
-      url: safeUrl(ep.link) || undefined,
-      description: notes,
-    },
+    episode: podigeeEpisode(ep, s),
   }
+  hookedAudio = null
   els.slot.textContent = ''
   const script = document.createElement('script')
   script.className = 'podigee-podcast-player'
   script.src = 'build/javascripts/podigee-podcast-player.js'
   script.setAttribute('data-configuration', 'trancePlayerConfig')
   els.slot.appendChild(script)
-  watchPlayer(ep, autoplay)
+  watchPlayer({ seekTo: resumeAt(ep.id), autoplay })
 }
 
-// The player iframe is on this same site, so we can talk to the Podigee player
-// inside it: start playback, resume where you left off and remember your position.
-function watchPlayer(ep, autoplay) {
+// Follow the player: show playing/paused, mark episodes heard, remember positions.
+let hookedAudio = null
+function watchPlayer({ seekTo = 0, autoplay = false } = {}) {
+  clearInterval(positionTimer)
   const started = Date.now()
-  let hooked = null
   positionTimer = setInterval(() => {
-    let app = null
-    try { app = els.slot.querySelector('iframe')?.contentWindow?.player } catch { /* not reachable */ }
-    const p = app && app.player
-    const audio = p && p.media
+    const app = podigeeApp()
+    const audio = app && app.player.media
     if (!audio) { if (Date.now() - started > 20000) clearInterval(positionTimer); return }
-    if (hooked !== audio) {
-      hooked = audio
-      const saved = positions[ep.id]
-      if (saved && saved.t > 30 && (!saved.d || saved.t / saved.d < 0.97)) {
-        try { p.setCurrentTime(saved.t) } catch { /* player not ready for seeking */ }
-      }
+    if (hookedAudio !== audio) {
+      hookedAudio = audio
+      if (seekTo) { try { app.player.setCurrentTime(seekTo) } catch { /* not ready for seeking */ } }
       audio.addEventListener('play', () => {
         els.nowLabel.textContent = 'Now playing'
         document.body.classList.add('playing')
-        if (!heard.has(ep.id)) { heard.add(ep.id); saveHeard(); render() }
+        if (current && !heard.has(current.id)) { heard.add(current.id); saveHeard(); render() }
       })
       audio.addEventListener('pause', () => { document.body.classList.remove('playing'); if (!audio.ended) els.nowLabel.textContent = 'Paused' })
       if (autoplay) {
-        try {
-          const r = p.play()
-          if (r && r.catch) r.catch(() => { els.nowLabel.textContent = 'Press play to start' })
-        } catch { els.nowLabel.textContent = 'Press play to start' }
+        try { app.player.play() } catch { /* blocked */ }
         setTimeout(() => { if (audio.paused) els.nowLabel.textContent = 'Press play to start' }, 2500)
       }
     }
-    if (audio.currentTime > 0) {
-      const d = Number.isFinite(audio.duration) ? audio.duration : ep.duration || 0
-      const prev = positions[ep.id]
+    if (current && audio.currentTime > 1) {
+      const d = Number.isFinite(audio.duration) ? audio.duration : current.duration || 0
+      const prev = positions[current.id]
       if (!prev || Math.abs(prev.t - audio.currentTime) >= 5) {
-        positions[ep.id] = { t: Math.round(audio.currentTime), d: Math.round(d) }
+        positions[current.id] = { t: Math.round(audio.currentTime), d: Math.round(d) }
         savePositions()
         if (!audio.paused) els.nowResume.hidden = true
       }
