@@ -33,6 +33,17 @@ if (await exists(episodes)) {
 } else {
   console.warn('radio/data/episodes.json not found yet. Run `npm run feeds` to fetch episodes.')
 }
+// Stamp the app's CSS and JS with a content hash so phones never keep an old copy.
+{
+  const { createHash } = await import('node:crypto')
+  const html = path.join(site, 'index.html')
+  let page = await fs.readFile(html, 'utf8')
+  for (const f of ['app.css', 'app.js']) {
+    const v = createHash('sha1').update(await fs.readFile(path.join(site, f))).digest('hex').slice(0, 8)
+    page = page.replace(`"${f}"`, `"${f}?v=${v}"`)
+  }
+  await fs.writeFile(html, page)
+}
 // Tell GitHub Pages not to run Jekyll over the files.
 await fs.writeFile(path.join(site, '.nojekyll'), '')
 console.log('Site ready in site/')

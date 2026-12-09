@@ -242,6 +242,7 @@ function watchPlayer({ seekTo = 0, autoplay = false } = {}) {
     if (!audio) { if (Date.now() - started > 20000) clearInterval(positionTimer); return }
     if (hookedAudio !== audio) {
       hookedAudio = audio
+      setTimeout(() => { try { airplayTarget() } catch { /* not ready */ } }, 0)
       attachDeck(audio)
       if (seekTo) { try { app.player.setCurrentTime(seekTo) } catch { /* not ready for seeking */ } }
       audio.addEventListener('play', () => {
@@ -832,11 +833,18 @@ function loadGoogleCast() {
   s.onerror = () => { GC.loading = false }
   document.head.appendChild(s)
 }
+// Safari tells each audio element whether any AirPlay device is reachable.
+const airplay = { el: null, available: null }
 function airplayTarget() {
   const app = podigeeApp()
   const a = app && app.player.media
-  if (a) a.setAttribute('x-webkit-airplay', 'allow')
-  return a && typeof a.webkitShowPlaybackTargetPicker === 'function' ? a : null
+  if (!a) return null
+  a.setAttribute('x-webkit-airplay', 'allow')
+  if (airplay.el !== a) {
+    airplay.el = a; airplay.available = null
+    a.addEventListener('webkitplaybacktargetavailabilitychanged', (e) => { airplay.available = e.availability === 'available' })
+  }
+  return typeof a.webkitShowPlaybackTargetPicker === 'function' ? a : null
 }
 async function castClick() {
   if (cast.active) { GC.ctx.endCurrentSession(true); return }
@@ -850,6 +858,7 @@ async function castClick() {
   if ('WebKitPlaybackTargetAvailabilityEvent' in window || /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && !window.chrome) {
     if (!current) { toast('Pick an episode first, then cast it.'); return }
     const a = airplayTarget()
+    if (a && airplay.available === false) { toast('No AirPlay device found. Check the Apple TV or AirPlay TV is on and on the same Wi-Fi.'); return }
     if (a) { a.webkitShowPlaybackTargetPicker(); return }
     toast('Start the episode, then tap Cast again — or use AirPlay in Control Center.')
     return
