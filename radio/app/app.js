@@ -603,7 +603,7 @@ let countdownTimer = 0, idleTimer = 0, lastFocus = null
 function startCountdown() {
   stopCountdown()
   if (!vizOn || !SV.stage.hidden) return
-  let n = 3
+  let n = 5
   $('count-n').textContent = String(n)
   $('countdown').hidden = false
   countdownTimer = setInterval(() => {
