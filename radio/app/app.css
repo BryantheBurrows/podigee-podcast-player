@@ -486,3 +486,14 @@ html.tv .type-switch { display: none; }
 
 .ms-hint { text-transform: none; letter-spacing: 0; font-weight: 500; color: rgba(247, 243, 234, .5); }
 .genre-chips .achip { min-height: 38px; }
+
+/* Keep this vibe going */
+.vibe-btn { display: inline-flex; align-items: center; gap: 8px; }
+.vibe-btn svg { width: 18px; height: 18px; color: var(--show); }
+.vibe-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.vb-go { display: grid; gap: 2px; text-align: left; border: 0; background: transparent; color: var(--ink); padding: 8px 6px; border-radius: 10px; min-height: 44px; }
+.vb-go:hover { background: rgba(247, 243, 234, .05); }
+.vb-go .ct { font-weight: 600; font-size: 14px; }
+.vb-go .cm { font-size: 12.5px; color: var(--soft); }
+.vb-add { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--ink); font-size: 18px; }
+.vb-add:disabled { background: var(--show); border-color: var(--show); color: #1b1f22; }

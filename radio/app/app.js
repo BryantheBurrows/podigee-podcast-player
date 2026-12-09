@@ -10,7 +10,7 @@ const colorOf = (s) => (s && /^#[0-9a-f]{3,8}$/i.test(s.color || '') ? s.color :
 
 const $ = (id) => document.getElementById(id)
 const els = {
-  title: $('title'), checked: $('checked'), markAll: $('mark-all'),
+  title: $('title'), checked: $('checked'),
   nowLabel: $('now-label'), nowTitle: $('now-title'), nowMeta: $('now-meta'), nowResume: $('now-resume'),
   slot: $('player-slot'), chips: $('chips'), list: $('episodes'), empty: $('empty'), more: $('more'),
   links: $('links'), listHeading: $('list-heading'),
@@ -105,7 +105,6 @@ function render() {
     `<button class="chip" type="button" data-filter="${esc(id)}" aria-pressed="${filter === id}">${color ? `<span class="tick" style="background:${esc(color)}"></span>` : ''}${esc(label)}${count ? ` <span class="count">· ${count} new</span>` : ''}</button>`
   els.chips.innerHTML = chip('all', 'All shows', totalNew) +
     feedShows.map((s) => chip(s.id, s.name, episodes.filter((e) => e.show === s.id && isNew(e)).length, colorOf(s))).join('')
-  els.markAll.hidden = totalNew === 0
   document.title = `${totalNew ? `(${totalNew}) ` : ''}${data.title || 'Afterglowing'}`
 
   // Episodes
@@ -156,6 +155,7 @@ function select(ep, { autoplay = false, fromAlert = false } = {}) {
   }
   current = ep
   store.write('current', ep.id)
+  document.getElementById('vibe-btn').hidden = false
   const s = showsById.get(ep.show)
   els.nowLabel.textContent = fromAlert ? 'New episode — press play' : autoplay ? 'Now playing' : 'Ready to play'
   els.nowTitle.textContent = ep.title
@@ -950,7 +950,6 @@ els.list.addEventListener('click', (e) => {
   document.querySelector('.stage').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
 })
 els.more.addEventListener('click', () => { shown += PAGE; render() })
-els.markAll.addEventListener('click', () => { episodes.forEach((e) => heard.add(e.id)); saveHeard(); render() })
 window.addEventListener('hashchange', () => {
   const id = decodeURIComponent((location.hash.match(/play=([^&]+)/) || [])[1] || '')
   const ep = episodes.find((e) => e.id === id)
@@ -1982,3 +1981,99 @@ $('mk-name').addEventListener('input', () => {
 })
 $('mk-play').addEventListener('click', () => { $('mix-make-dlg').close(); mixPlay(0, MIX.tracks); $('mix-section').scrollIntoView({ behavior: 'smooth', block: 'start' }) })
 $('mk-close').addEventListener('click', () => $('mix-make-dlg').close())
+
+// ---------- Keep this vibe going: tracks by the same or similar artists ----------
+// "Similar" = artists who share tracks (collabs, remixes) or sit next to each
+// other in the DJs' tracklists, plus shared labels, the mix's genres and energy.
+let artistGraph = null
+function buildArtistGraph() {
+  if (artistGraph) return artistGraph
+  artistGraph = new Map()
+  const link = (a, b, w) => { if (a === b) return; const m = artistGraph.get(a) || new Map(); m.set(b, (m.get(b) || 0) + w); artistGraph.set(a, m) }
+  const byEp = new Map()
+  for (const t of allTracks()) { (byEp.get(t.ep) || byEp.set(t.ep, []).get(t.ep)).push(t) }
+  for (const list of byEp.values()) {
+    list.forEach((t, i) => {
+      const A = t.artists.map((x) => x.toLowerCase())
+      for (const a of A) for (const b of A) link(a, b, 3)
+      const nb = list[i + 1]
+      if (nb) for (const a of A) for (const b of nb.artists.map((x) => x.toLowerCase())) { link(a, b, 1); link(b, a, 1) }
+    })
+  }
+  return artistGraph
+}
+async function vibeFor(seed, limit = 10) {
+  const g = buildArtistGraph()
+  let seedArtists = seed.artists.map((a) => a.toLowerCase())
+  if (!seedArtists.length) { // no names for this moment: use the episode's tracklist
+    seedArtists = [...new Set(allTracks().filter((t) => t.ep === seed.ep).flatMap((t) => t.artists.map((a) => a.toLowerCase())))].slice(0, 12)
+  }
+  const near = new Map()
+  for (const a of seedArtists) for (const [b, w] of g.get(a) || []) if (!seedArtists.includes(b)) near.set(b, (near.get(b) || 0) + w)
+  const seedF = await features(seed)
+  const seen = new Set([songKey(seed)])
+  const pool = allTracks().filter((t) => t.id !== seed.id)
+  await Promise.all(pool.filter((t) => epOf(t)?.beats).slice(0, 400).map(features))
+  const score = (t) => {
+    let s = 0
+    for (const a of t.artists.map((x) => x.toLowerCase())) { if (seedArtists.includes(a)) s += 4; s += Math.min(3, (near.get(a) || 0) * 0.6) }
+    if (seed.label && t.label && seed.label.toLowerCase() === t.label.toLowerCase()) s += 1.2
+    s += genreScore(t)
+    const f = MIX.feats.get(t.id)
+    if (f && seedF) s += Math.max(0, 1 - Math.abs(f.energy - seedF.energy) * 3)
+    if (t.ep === seed.ep) s -= 0.5
+    if (t.approx) s -= 0.2
+    return s + (hashNum(t.id) % 100) / 1000
+  }
+  const out = []; const per = new Map()
+  for (const [sc, t] of pool.map((t) => [score(t), t]).sort((a, b) => b[0] - a[0])) {
+    if (sc < 0.8) break
+    const k = songKey(t); const c = per.get(t.ep) || 0
+    if (seen.has(k) || c >= 2) continue
+    seen.add(k); per.set(t.ep, c + 1); out.push(t)
+    if (out.length >= limit) break
+  }
+  return { list: out, seedArtists }
+}
+let vibeList = []
+async function openVibe() {
+  const seed = mixTrackNow()
+  if (!seed) { toast('Start an episode first, then keep the vibe going.'); return }
+  const dlg = $('vibe-dlg')
+  $('vb-lead').textContent = 'Finding artists like this…'
+  $('vb-list').innerHTML = ''
+  dlg.showModal()
+  const { list, seedArtists } = await vibeFor(seed)
+  vibeList = list
+  const names = seed.artists.length ? seed.artists : seedArtists.slice(0, 3)
+  $('vb-lead').textContent = list.length
+    ? `More like ${names.slice(0, 3).join(', ') || 'this'}${MIX.genres.length ? ` · ${genreNames(MIX.genres).join(', ')}` : ''}`.replace(/\.?$/, '.') + ' Tap one to jump straight there.'
+    : 'No close matches in the current episodes yet — try again after the next feed update.'
+  $('vb-list').innerHTML = list.map((t, n) => `<li class="vibe-row">
+      <button type="button" class="vb-go" data-vibe="${n}"><span class="ct">${t.approx ? '≈ ' : ''}${esc(t.title)}</span><span class="cm">${esc(showsById.get(t.show)?.name || '')} · ${esc(t.epTitle)} · ${esc(fmtTime(t.start))}</span></button>
+      <button type="button" class="vb-add" data-vibeadd="${n}" aria-label="Add ${esc(t.title)} to Mix Me Up">＋</button>
+    </li>`).join('')
+  $('vb-addall').disabled = !list.length
+}
+function jumpTo(t) {
+  const ep = epOf(t); if (!ep) return
+  if (current && current.id === ep.id) { seek(t.start); const app = podigeeApp(); if (app && app.player.media.paused) togglePlay(); return }
+  positions[ep.id] = { t: t.start > 30 ? t.start : 0, d: ep.duration || 0 }
+  savePositions()
+  select(ep, { autoplay: true })
+}
+$('vibe-btn').addEventListener('click', openVibe)
+$('vb-close').addEventListener('click', () => $('vibe-dlg').close())
+$('vb-list').addEventListener('click', (e) => {
+  const go = e.target.closest('[data-vibe]'), add = e.target.closest('[data-vibeadd]')
+  if (go) { $('vibe-dlg').close(); const t = vibeList[Number(go.dataset.vibe)]; jumpTo(t); toast(`Up next: ${t.title}`) }
+  if (add) { mixAdd(vibeList[Number(add.dataset.vibeadd)]); add.textContent = '✓'; add.disabled = true }
+})
+$('vb-addall').addEventListener('click', () => {
+  let n = 0
+  for (const t of vibeList) if (!MIX.tracks.some((x) => x.id === t.id || songKey(x) === songKey(t))) { MIX.tracks.push(t); n++ }
+  saveMix(); autoOrder().then(renderMix); renderMix()
+  $('vibe-dlg').close()
+  toast(`Added ${n} track${n === 1 ? '' : 's'} to Mix Me Up`)
+  if (MIX.tracks.length >= 5 && !MIX.prompted) { MIX.prompted = true; saveMix(); setTimeout(openMixReady, 700) }
+})

@@ -30,7 +30,7 @@
     <div class="brand" id="title">Afterglowing</div>
     <div class="status">
       <span id="checked"></span>
-      <button id="mark-all" class="pill" type="button" hidden>Mark all as heard</button>
+      <button id="vibe-btn" class="pill vibe-btn" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h2l2-5 3 10 3-14 3 12 2-3h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Keep this vibe going</button>
     </div>
   </header>
 
@@ -280,6 +280,15 @@
       <p class="mk-note">Instagram or TikTok: tap Share… and pick the app — the cover goes with the link.</p>
     </div>
     <div class="mm-actions"><button class="setting" type="button" id="mk-close">Done</button></div>
+  </div>
+</dialog>
+<dialog class="cast-help mix-dialog" id="vibe-dlg" aria-labelledby="vb-title">
+  <h2 id="vb-title">Keep this vibe going</h2>
+  <p class="ch-lead" id="vb-lead"></p>
+  <ol class="mm-list vibe-list" id="vb-list"></ol>
+  <div class="mm-actions">
+    <button class="setting" type="button" id="vb-close">Close</button>
+    <button class="ch-ok" type="button" id="vb-addall">Add all to Mix Me Up</button>
   </div>
 </dialog>
 <dialog class="cast-help mix-dialog" id="mix-save-dlg" aria-labelledby="ms-title">
