@@ -153,4 +153,4 @@ Try other themes with `?theme=default-dark`, `?theme=minimal` or `?theme=legacy`
 
 ## Credits
 
-Stage-view visuals use [Butterchurn](https://github.com/jberg/butterchurn) (MIT), the WebGL port of MilkDrop, with presets from [butterchurn-presets](https://github.com/jberg/butterchurn-presets), loaded from jsDelivr. They are driven by each episode's beat map.
+Stage-view visuals use [Vanta.js](https://github.com/tengbao/vanta) (MIT) scenes on [three.js](https://threejs.org) (MIT) and, for Topology, [p5.js](https://p5js.org) (LGPL), coloured from the playing show and driven by each episode's beat map. The earlier trippy mode used [Butterchurn](https://github.com/jberg/butterchurn) (MIT), the WebGL port of MilkDrop, with presets from [butterchurn-presets](https://github.com/jberg/butterchurn-presets), loaded from jsDelivr. They are driven by each episode's beat map.

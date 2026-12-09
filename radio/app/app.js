@@ -603,7 +603,7 @@ let countdownTimer = 0, idleTimer = 0, lastFocus = null
 function startCountdown() {
   stopCountdown()
   if (!vizOn || !SV.stage.hidden) return
-  let n = 5
+  let n = 3
   $('count-n').textContent = String(n)
   $('countdown').hidden = false
   countdownTimer = setInterval(() => {
@@ -1183,20 +1183,24 @@ function tripInit() {
 }
 function tripActive() { return TRIP.on && !reducedMotion.matches && !SV.stage.hidden }
 function tripApplyMode() {
-  const on = TRIP.on && !reducedMotion.matches && (TRIP.ok !== false || milkReady())
+  const vanta = TRIP.on && VANTA.state === 'ready'
+  const on = TRIP.on && !reducedMotion.matches && (TRIP.ok !== false || milkReady()) && !vanta && VANTA.state === 'failed'
+  SV.stage.classList.toggle('vanta', vanta)
   SV.stage.classList.toggle('trip', on)
   SV.stage.classList.toggle('milk', on && milkReady())
-  $('sv-next-look').hidden = !(on && milkReady())
-  const b = $('sv-trip-btn'); b.setAttribute('aria-checked', String(on)); b.hidden = reducedMotion.matches || (TRIP.ok === false && !milkReady())
+  $('sv-next-look').hidden = !(vanta || (on && milkReady()))
+  const b = $('sv-trip-btn'); b.setAttribute('aria-checked', String(on)); b.hidden = false
 }
 function tripStart() {
   tripApplyMode()
   if (!tripActive()) return
-  milkLoad()
+  vantaLoad()
+  if (VANTA.state === 'failed') milkLoad()
+  if (VANTA.state !== 'failed') { if (!TRIP.raf) { TRIP.last = performance.now(); TRIP.raf = requestAnimationFrame(tripFrame) } return }
   if (!tripInit() && !milkReady()) { tripApplyMode(); return }
   if (!TRIP.raf) { TRIP.last = performance.now(); TRIP.raf = requestAnimationFrame(tripFrame) }
 }
-function tripStop() { if (TRIP.raf) cancelAnimationFrame(TRIP.raf); TRIP.raf = 0 }
+function tripStop() { if (TRIP.raf) cancelAnimationFrame(TRIP.raf); TRIP.raf = 0; vantaStop() }
 function tripFrame(ts) {
   TRIP.raf = 0
   if (!tripActive() || document.hidden) return
@@ -1213,6 +1217,7 @@ function tripFrame(ts) {
   TRIP.h = hi > TRIP.h ? hi : TRIP.h * 0.8
   TRIP.f = kick > 0.66 ? 1 : TRIP.f * 0.8
   TRIP.t += dt * (playing ? 1 + TRIP.h * 0.6 : 0.2)
+  if (VANTA.state !== 'failed') { vantaBeat(now, TRIP.k, TRIP.h, playing); TRIP.raf = requestAnimationFrame(tripFrame); return }
   if (milkReady()) { milkDraw(now, kick, hi, playing); TRIP.raf = requestAnimationFrame(tripFrame); return }
   if (!TRIP.gl) { TRIP.raf = requestAnimationFrame(tripFrame); return }
   const gl = TRIP.gl, c = TRIP.canvas
@@ -1371,7 +1376,7 @@ function milkDraw(now, kick, hi, playing) {
   try { MILK.viz.render({ audioLevels: { timeByteArray: MILK.bytes, timeByteArrayL: MILK.L, timeByteArrayR: MILK.R } }) }
   catch (error) { console.warn('MilkDrop render failed', error); MILK.state = 'failed'; tripApplyMode() }
 }
-$('sv-next-look').addEventListener('click', () => { if (!milkReady()) return; MILK.offset++; milkPick(1.2) })
+$('sv-next-look').addEventListener('click', () => { if (VANTA.state === 'ready') { VANTA.offset++; vantaScene(true); return } if (!milkReady()) return; MILK.offset++; milkPick(1.2) })
 
 // ---------- Mix Me Up: build a set from tracks across episodes ----------
 // A mix track is a slice of an episode: a timed track, an estimated slot from a
@@ -2120,3 +2125,87 @@ $('mix-fab').addEventListener('click', async () => {
   mixPlay(0, MIX.tracks)
   toast(`Mixing ${MIX.tracks.length} tracks — warm-up → peak → cool-down`)
 })
+
+// ---------- Vanta.js scenes: artistic stage visuals (MIT, by Teng Bao) ----------
+// Fog, Halo, Waves and Topology, coloured from the playing show. Each track gets
+// its own scene; kicks swell and brighten it, the highs add shimmer.
+const VANTA_BASE = 'https://cdn.jsdelivr.net/npm/vanta@0.5.24/dist/'
+const THREE_JS = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js'
+const P5_JS = 'https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.1.9/p5.min.js'
+const SCENES = [
+  { id: 'fog', name: 'Fog', fn: 'FOG' },
+  { id: 'halo', name: 'Halo', fn: 'HALO' },
+  { id: 'waves', name: 'Waves', fn: 'WAVES' },
+  { id: 'topology', name: 'Topology', fn: 'TOPOLOGY', p5: true },
+]
+const VANTA = { state: 'idle', effect: null, scene: null, key: '', offset: 0, loaded: new Set(), lastSet: 0, el: $('sv-vanta') }
+async function vantaLoad() {
+  if (VANTA.state !== 'idle') return
+  if (reducedMotion.matches || typeof WebGLRenderingContext === 'undefined') { VANTA.state = 'failed'; return }
+  VANTA.state = 'loading'
+  try {
+    await loadScript(THREE_JS)
+    VANTA.state = 'ready'
+    tripApplyMode()
+    await vantaScene(false)
+  } catch (error) {
+    console.warn('Vanta visuals unavailable, using the light bars', error)
+    VANTA.state = 'failed'; MILK.state = 'failed'; TRIP.ok = false
+    tripApplyMode()
+  }
+}
+const hexInt = (h) => parseInt(String(h).replace('#', ''), 16)
+function mixHex(a, b, t) {
+  const A = hexInt(a), B = hexInt(b)
+  const ch = (x, s) => (x >> s) & 255
+  const m = (s) => Math.round(ch(A, s) * (1 - t) + ch(B, s) * t)
+  return (m(16) << 16) | (m(8) << 8) | m(0)
+}
+function vantaOptions(scene) {
+  const show = (getComputedStyle(document.documentElement).getPropertyValue('--show').trim() || '#b9a6f2')
+  const base = { el: VANTA.el, THREE: window.THREE, mouseControls: false, touchControls: false, gyroControls: false, minHeight: 200, minWidth: 200, scale: 1, scaleMobile: 1 }
+  if (scene.id === 'fog') return { ...base, highlightColor: mixHex(show, '#f7b733', 0.45), midtoneColor: hexInt(show), lowlightColor: mixHex(show, '#0d1013', 0.65), baseColor: 0x1b1f22, blurFactor: 0.6, speed: 0.7, zoom: 0.9 }
+  if (scene.id === 'halo') return { ...base, baseColor: hexInt(show), color2: 0xf7b733, backgroundColor: 0x121517, amplitudeFactor: 1.0, size: 1.2 }
+  if (scene.id === 'waves') return { ...base, color: mixHex(show, '#0d1013', 0.72), shininess: 45, waveHeight: 16, waveSpeed: 0.7, zoom: 0.85 }
+  return { ...base, p5: window.p5, color: hexInt(show), backgroundColor: 0x121517 }
+}
+async function vantaScene(announce) {
+  if (VANTA.state !== 'ready' || SV.stage.hidden) return
+  const now = position()
+  const seg = segs.kind === 'track' ? segIndex(now) : Math.floor(now / 600)
+  VANTA.key = `${current?.id}|${seg}`
+  const scene = SCENES[(hashNum(VANTA.key) + VANTA.offset) % SCENES.length]
+  try {
+    if (scene.p5 && !window.p5) await loadScript(P5_JS)
+    if (!VANTA.loaded.has(scene.id)) { await loadScript(`${VANTA_BASE}vanta.${scene.id}.min.js`); VANTA.loaded.add(scene.id) }
+    const make = window.VANTA && window.VANTA[scene.fn]
+    if (!make) throw new Error(`no ${scene.fn}`)
+    VANTA.el.classList.add('swap')
+    await pause(250)
+    if (VANTA.effect) { try { VANTA.effect.destroy() } catch { /* gone */ } }
+    VANTA.effect = make(vantaOptions(scene)); VANTA.scene = scene
+    requestAnimationFrame(() => VANTA.el.classList.remove('swap'))
+    if (announce !== false) { const l = $('sv-scene'); l.textContent = scene.name; l.classList.add('show'); clearTimeout(l._t); l._t = setTimeout(() => l.classList.remove('show'), 2200) }
+  } catch (error) {
+    console.warn('Vanta scene failed', scene.id, error)
+    if (!VANTA.effect) { VANTA.state = 'failed'; MILK.state = 'failed'; TRIP.ok = false; tripApplyMode() } else { VANTA.offset++ }
+  }
+}
+function vantaStop() { if (VANTA.effect) { try { VANTA.effect.destroy() } catch { /* gone */ } VANTA.effect = null; VANTA.key = '' } }
+function vantaBeat(now, k, h, playing) {
+  if (VANTA.state !== 'ready') return
+  if (!VANTA.effect && !VANTA.el.classList.contains('swap')) { vantaScene(false); return }
+  const seg = segs.kind === 'track' ? segIndex(now) : Math.floor(now / 600)
+  if (VANTA.key && VANTA.key !== `${current?.id}|${seg}`) { VANTA.offset = 0; vantaScene(true); return }
+  const kk = playing ? k : 0, hh = playing ? h : 0
+  VANTA.el.style.setProperty('--vk', kk.toFixed(3)); VANTA.el.style.setProperty('--vh', hh.toFixed(3))
+  // shader scenes take live values; others move through scale and light only
+  const t = performance.now()
+  if (VANTA.effect && t - VANTA.lastSet > 90 && VANTA.scene) {
+    VANTA.lastSet = t
+    try {
+      if (VANTA.scene.id === 'fog') VANTA.effect.setOptions({ zoom: 0.9 + kk * 0.1, blurFactor: 0.58 + hh * 0.12 })
+      else if (VANTA.scene.id === 'halo') VANTA.effect.setOptions({ amplitudeFactor: 0.8 + kk * 1.4, size: 1.15 + kk * 0.25 })
+    } catch { /* ignore */ }
+  }
+}
