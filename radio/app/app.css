@@ -465,3 +465,18 @@ html.tv .type-switch { display: none; }
 .soc-native { background: var(--show); border-color: var(--show); color: #1b1f22; }
 .mk-note { margin: 6px 0 0; font-size: 12px; color: var(--soft); }
 @media (max-width: 560px) { .mk-done { grid-template-columns: 1fr; } .mk-cover { width: 62%; justify-self: center; } }
+
+/* Immersive stage: after 10 s the visuals own the screen; UI shrinks but keeps working */
+.sv-top, .sv-main, .sv-bottom, .sv-times, .sv-progress, .sv-ep, .sv-controls, .sv-light::after { transition: opacity .7s ease, transform .7s cubic-bezier(.2, .8, .2, 1), filter .7s ease; }
+.stage-view.immersive .sv-light::after { opacity: .25; }
+.stage-view.immersive .sv-top { opacity: .38; transform: scale(.78); transform-origin: top center; }
+.stage-view.immersive .sv-top .sv-btn span:not(.sv-onair) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.stage-view.immersive .sv-top .sv-btn { padding: 0; width: 48px; min-height: 48px; justify-content: center; font-size: 0; gap: 0; }
+.stage-view.immersive .sv-main { opacity: .85; transform: scale(.42); transform-origin: left bottom; }
+.stage-view.immersive .sv-ep { opacity: 0; }
+.stage-view.immersive .sv-times { opacity: 0; }
+.stage-view.immersive .sv-progress { opacity: .55; transform: scaleY(.5); }
+.stage-view.immersive .sv-controls { opacity: .45; transform: scale(.62); transform-origin: center bottom; }
+.stage-view.immersive .sv-top:hover, .stage-view.immersive .sv-top:focus-within,
+.stage-view.immersive .sv-controls:hover, .stage-view.immersive .sv-controls:focus-within { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .sv-top, .sv-main, .sv-bottom, .sv-times, .sv-progress, .sv-ep, .sv-controls { transition: opacity .2s; } }

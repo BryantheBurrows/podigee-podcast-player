@@ -659,17 +659,32 @@ function setSavedUi(btn, saved) {
   const label = btn.querySelector('span')
   if (label) label.textContent = saved ? 'ID saved' : 'Save the ID'
 }
+// After 3 s still: hide the cursor. After 10 s: immersive, the visuals take the
+// whole screen while the title and controls shrink to a small, still-working bar.
+let immersiveTimer = 0
 function wakeStage() {
-  SV.stage.classList.remove('idle')
-  clearTimeout(idleTimer)
+  SV.stage.classList.remove('idle', 'immersive')
+  clearTimeout(idleTimer); clearTimeout(immersiveTimer)
   idleTimer = setTimeout(() => SV.stage.classList.add('idle'), 3000)
+  immersiveTimer = setTimeout(() => { if (!SV.stage.hidden && !document.querySelector('dialog[open]')) SV.stage.classList.add('immersive') }, 10000)
 }
 SV.exit.addEventListener('click', closeStage)
 SV.toggle.addEventListener('click', () => togglePlay())
 SV.prev.addEventListener('click', () => D.prev.click())
 SV.next.addEventListener('click', () => D.next.click())
 SV.save.addEventListener('click', saveId)
-SV.stage.addEventListener('pointermove', wakeStage)
+SV.stage.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || !SV.stage.classList.contains('immersive')) wakeStage() })
+// a tap on a minimized button works first, then the UI grows back (so it doesn't move under the finger)
+SV.stage.addEventListener('pointerdown', (e) => {
+  if (SV.stage.classList.contains('immersive') && e.target.closest('button, a, input')) {
+    clearTimeout(immersiveTimer)
+    const wake = () => { clearTimeout(t); setTimeout(wakeStage, 0) }
+    const t = setTimeout(() => { SV.stage.removeEventListener('click', wake, true); wakeStage() }, 700)
+    SV.stage.addEventListener('click', wake, { capture: true, once: true })
+  } else wakeStage()
+})
+SV.stage.addEventListener('wheel', wakeStage, { passive: true })
+document.addEventListener('keydown', () => { if (!SV.stage.hidden) wakeStage() })
 SV.stage.addEventListener('keydown', (e) => {
   wakeStage()
   if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'GoBack') { if (!isReceiver) { e.preventDefault(); closeStage() } return }
