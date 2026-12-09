@@ -1449,7 +1449,7 @@ function mixAdd(t) {
   saveMix(); renderMix()
   toast(`Added to Mix Me Up: ${t.title}`)
   autoOrder().then(renderMix)
-  if (MIX.tracks.length === 5 && !MIX.prompted) { MIX.prompted = true; saveMix(); setTimeout(openMixMore, 900) }
+  if (MIX.tracks.length === 5 && !MIX.prompted) { MIX.prompted = true; saveMix(); setTimeout(openMixReady, 900) }
 }
 function bpmTag(f) { return f ? `${f.bpm ? `~${f.bpm} BPM · ` : ''}<span class="nrg" style="--e:${Math.min(1, 0.15 + f.energy * 3).toFixed(2)}" aria-label="energy ${Math.round(f.energy * 100)}%"></span>` : '' }
 function renderMix() {
@@ -1467,7 +1467,7 @@ function renderMix() {
   const n = MIX.tracks.length
   const mins = Math.round(MIX.tracks.reduce((a, t) => a + Math.max(0, t.end - t.start - XF), 0) / 60)
   $('mix-arc').textContent = n ? `${n} track${n === 1 ? '' : 's'} · about ${mins} min · warm-up → peak → cool-down` : ''
-  for (const id of ['mix-play', 'mix-save', 'mix-share', 'mix-clear', 'mix-more']) $(id).disabled = !n
+  for (const id of ['mix-play', 'mix-save', 'mix-share', 'mix-clear', 'mix-more', 'mix-create']) if ($(id)) $(id).disabled = !n
   $('mixes-wrap').hidden = !MIX.saved.length
   $('mixes').innerHTML = MIX.saved.map((m, i) => `<li class="crate-item mix-saved">
       <button class="go" type="button" data-mixload="${i}"><span class="ct">${esc(m.name)}</span><span class="cm">${m.tracks.length} tracks${m.artists.length ? ` · ${esc(m.artists.slice(0, 4).join(', '))}` : ''}${m.shared ? ' · shared with you' : ''}</span></button>
@@ -1539,13 +1539,14 @@ function mixTick(e) {
   const t = MP.list[MP.i]; if (!t) return
   const lead = MP.canFade ? XF : 0.3
   if (a.currentTime >= t.end - lead && !MP.fading) { if (MP.i + 1 < MP.list.length) mixPlay(MP.i + 1, MP.list); else mixStop() }
-  const fill = $('mb-fill'); if (fill) fill.style.width = `${Math.max(0, Math.min(100, ((a.currentTime - t.start) / Math.max(1, t.end - t.start)) * 100))}%`
+  mixProgress(a.currentTime - t.start)
 }
 function mixNext() { if (MP.i + 1 < MP.list.length) mixPlay(MP.i + 1, MP.list); else mixStop() }
 function mixStop() { MP.decks.forEach((a) => { a.pause(); a.volume = 1 }); MP.playing = false; MP.paused = false; MP.fading = false; renderMixBar(); renderMix() }
 function renderMixBar() {
   $('mix-bar').hidden = !MP.playing
   if (!MP.playing) return
+  buildMixSegments()
   const t = MP.list[MP.i]
   $('mb-label').textContent = `Now mixing · ${MP.i + 1} of ${MP.list.length}`
   $('mb-title').textContent = `${t.approx ? '≈ ' : ''}${t.title}`
@@ -1573,7 +1574,7 @@ $('mb-toggle').addEventListener('click', () => {
 
 // ---------- More like these ----------
 function allTracks() { if (!MIX.pool) MIX.pool = episodes.flatMap(episodeTracks); return MIX.pool }
-async function suggestions() {
+async function suggestions(limit = 8, perEp = 2) {
   const inMix = new Set(MIX.tracks.map((t) => t.id))
   const seen = new Set(MIX.tracks.map(songKey))
   const counts = new Map(); const labels = new Set(); const shows = new Set()
@@ -1598,7 +1599,7 @@ async function suggestions() {
   }
   const ranked = pool.map((t) => [score(t), t]).sort((a, b) => b[0] - a[0])
   const per = new Map(); const out = []
-  for (const [, t] of ranked) { const c = per.get(t.ep) || 0; const k = songKey(t); if (c >= 2 || seen.has(k)) continue; seen.add(k); per.set(t.ep, c + 1); out.push(t); if (out.length >= 8) break }
+  for (const [, t] of ranked) { const c = per.get(t.ep) || 0; const k = songKey(t); if (c >= perEp || seen.has(k)) continue; seen.add(k); per.set(t.ep, c + 1); out.push(t); if (out.length >= limit) break }
   return out
 }
 function artistChips(el, selected, extra = []) {
@@ -1714,3 +1715,202 @@ if (IS_TV) {
     else if (k === 412) { e.preventDefault(); if (segs.kind === 'track') D.prev.click(); else seek(position() - 15) } // Rewind: previous track
   })
 }
+
+// ---------- Segmented mix progress: one segment per track ----------
+const segLen = (t) => Math.max(1, t.end - t.start - (MP.canFade ? XF : 0))
+function buildMixSegments() {
+  const total = MP.list.reduce((a, t) => a + segLen(t), 0)
+  $('mb-progress').innerHTML = MP.list.map((t, n) => `<span class="mbs${n < MP.i ? ' done' : n === MP.i ? ' now' : ''}" style="flex-grow:${segLen(t).toFixed(1)}"><i></i></span>`).join('')
+  $('mb-total').textContent = fmtTime(total)
+  mixProgress(0)
+}
+function mixProgress(inTrack) {
+  const t = MP.list[MP.i]; if (!t) return
+  const cur = $('mb-progress').children[MP.i]
+  if (cur) cur.firstElementChild.style.width = `${Math.max(0, Math.min(100, (inTrack / segLen(t)) * 100))}%`
+  const before = MP.list.slice(0, MP.i).reduce((a, x) => a + segLen(x), 0)
+  $('mb-el').textContent = fmtTime(before + Math.max(0, Math.min(segLen(t), inTrack)))
+}
+
+// ---------- At five tracks: mix now, or go for more ----------
+const MR = { by: 'time' }
+function openMixReady() {
+  $('mr-first').hidden = false; $('mr-more').hidden = true
+  $('mix-ready-dlg').showModal()
+}
+function setMrBy(by) {
+  MR.by = by
+  $('mix-ready-dlg').querySelectorAll('[data-by]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.by === by)))
+  const r = $('mr-range')
+  if (by === 'time') { r.min = 30; r.max = 180; r.step = 5; r.value = 60; $('mr-range-label').textContent = 'Length of the mix' }
+  else { r.min = Math.max(6, MIX.tracks.length + 1); r.max = 30; r.step = 1; r.value = Math.max(Number(r.min), 10); $('mr-range-label').textContent = 'Number of tracks' }
+  mrOut()
+}
+function mrOut() { const v = Number($('mr-range').value); $('mr-out').textContent = MR.by === 'time' ? `${v} min` : `${v} tracks` }
+$('mr-go-more').addEventListener('click', () => {
+  $('mr-first').hidden = true; $('mr-more').hidden = false
+  artistChips($('mr-artists'), MIX.pref); setMrBy(MR.by)
+})
+$('mix-ready-dlg').querySelector('.seg-toggle').addEventListener('click', (e) => { const b = e.target.closest('[data-by]'); if (b) setMrBy(b.dataset.by) })
+$('mr-range').addEventListener('input', mrOut)
+$('mr-artists').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-artist]'); if (!b) return
+  const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on))
+  MIX.pref = on ? [...new Set([...MIX.pref, b.dataset.artist])] : MIX.pref.filter((x) => x !== b.dataset.artist); saveMix()
+})
+$('mr-close').addEventListener('click', () => $('mix-ready-dlg').close())
+$('mr-mix-now').addEventListener('click', () => { $('mix-ready-dlg').close(); createMix() })
+$('mr-build').addEventListener('click', () => {
+  const target = Number($('mr-range').value)
+  $('mix-ready-dlg').close()
+  createMix({ by: MR.by, target })
+})
+$('mix-more').insertAdjacentHTML('beforebegin', '<button class="setting" id="mix-create" type="button">Create the mix</button>')
+$('mix-create').addEventListener('click', () => (MIX.tracks.length >= 5 ? openMixReady() : createMix()))
+
+// ---------- Creating the mix, with a progress bar that follows the real work ----------
+function mkSet(pct, step) {
+  pct = Math.max(0, Math.min(100, pct))
+  $('mk-fill').style.width = `${pct}%`; $('mk-pct').textContent = `${Math.round(pct)}%`
+  $('mk-progress').setAttribute('aria-valuenow', String(Math.round(pct)))
+  if (step) {
+    let past = true
+    for (const li of $('mk-steps').children) {
+      if (li.dataset.step === step) { li.className = 'now'; past = false } else li.className = past ? 'done' : ''
+    }
+  }
+}
+const pause = (ms) => new Promise((r) => setTimeout(r, ms))
+let mkCurrent = null
+async function createMix(grow) {
+  const dlg = $('mix-make-dlg')
+  $('mk-done').hidden = true; $('mk-steps').hidden = false; $('mk-progress').hidden = false
+  $('mk-title').textContent = grow ? 'Building your mix…' : 'Mixing your set…'
+  mkSet(0, 'tempo')
+  if (!dlg.open) dlg.showModal()
+  // grow the mix to the chosen length or track count with tracks like yours
+  if (grow) {
+    const minutes = () => MIX.tracks.reduce((a, t) => a + Math.max(0, t.end - t.start - XF), 0) / 60
+    const enough = () => (grow.by === 'time' ? minutes() >= grow.target : MIX.tracks.length >= grow.target)
+    let tries = 0
+    while (!enough() && tries < 4) {
+      const more = await suggestions(40, 2 + tries)
+      for (const t of more) { if (enough()) break; if (!MIX.tracks.some((x) => x.id === t.id || songKey(x) === songKey(t))) MIX.tracks.push(t) }
+      tries++
+      mkSet(4 + tries * 2)
+    }
+    saveMix(); renderMix()
+  }
+  const list = MIX.tracks
+  for (let i = 0; i < list.length; i++) { await features(list[i]); mkSet(10 + (i + 1) / list.length * 40, i < list.length / 2 ? 'tempo' : 'energy') }
+  mkSet(55, 'energy'); await pause(350)
+  mkSet(62, 'order'); await autoOrder(); renderMix(); await pause(450)
+  mkSet(78, 'fades'); await pause(450)
+  mkSet(86, 'cover')
+  const name = (MIX.saved[0] && MIX.saved[0].fromCreate && MIX.saved[0].tracks.length === MIX.tracks.length ? MIX.saved[0].name : '') || defaultMixName()
+  mkCurrent = { id: Date.now(), name, artists: MIX.pref.slice(), tracks: MIX.tracks.slice(), fromCreate: true }
+  MIX.saved.unshift(mkCurrent); saveMix(); renderMix()
+  await drawCover()
+  mkSet(100); for (const li of $('mk-steps').children) li.className = 'done'
+  await pause(350)
+  $('mk-title').textContent = 'Your mix is ready'
+  $('mk-steps').hidden = true; $('mk-progress').hidden = true; $('mk-done').hidden = false
+  $('mk-name').value = mkCurrent.name
+  mkMeta(); mkLinks()
+}
+function defaultMixName() { return `Afterglow mix · ${new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` }
+function mkMeta() {
+  const mins = Math.round(mkCurrent.tracks.reduce((a, t) => a + Math.max(0, t.end - t.start - XF), 0) / 60)
+  const bpms = mkCurrent.tracks.map((t) => MIX.feats.get(t.id)?.bpm).filter(Boolean)
+  $('mk-meta').textContent = `${mkCurrent.tracks.length} tracks · ${mins} min${bpms.length ? ` · ${Math.min(...bpms) === Math.max(...bpms) ? `~${bpms[0]}` : `${Math.min(...bpms)}–${Math.max(...bpms)}`} BPM` : ''} · saved under Your mixes`
+}
+
+// Cover art for sharing: 1080×1350, the Afterglowing look
+let coverBlob = null
+async function drawCover() {
+  const W = 1080, H = 1350
+  const c = document.createElement('canvas'); c.width = W; c.height = H
+  const g = c.getContext('2d')
+  try { await Promise.all([document.fonts.load('600 80px Unbounded'), document.fonts.load('400 30px Sora'), document.fonts.load('600 30px Sora')]) } catch { /* system fonts */ }
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#59626a'); bg.addColorStop(0.45, '#2e3439'); bg.addColorStop(1, '#16191c')
+  g.fillStyle = bg; g.fillRect(0, 0, W, H)
+  // the light bars, in the colours of the shows in this mix
+  const cols = [...new Set(mkCurrent.tracks.map((t) => showsById.get(t.show)?.color).filter(Boolean))]
+  while (cols.length < 4) cols.push(['#22b3b5', '#f7b733', '#b9a6f2', '#f05a28'][cols.length])
+  cols.slice(0, 5).forEach((col, i, arr) => {
+    const x = 520 + i * 104, h = 420 + ((hashNum(mkCurrent.name + i) % 5) * 70)
+    const lg = g.createLinearGradient(0, 0, 0, h); lg.addColorStop(0, col); lg.addColorStop(1, 'rgba(0,0,0,0)')
+    g.globalAlpha = 0.85; g.fillStyle = lg; g.fillRect(x, 0, 84, h); g.globalAlpha = 1
+  })
+  const glow = g.createRadialGradient(W / 2, H * 0.95, 10, W / 2, H * 0.95, 700); glow.addColorStop(0, 'rgba(247,183,51,.35)'); glow.addColorStop(1, 'rgba(247,183,51,0)')
+  g.fillStyle = glow; g.fillRect(0, 0, W, H)
+  g.fillStyle = '#f7b733'; g.font = '600 26px Sora, sans-serif'; g.fillText('AFTERGLOWING · MIX ME UP', 80, 120)
+  // title, wrapped
+  g.fillStyle = '#f7f3ea'; g.font = '600 82px Unbounded, sans-serif'
+  const words = mkCurrent.name.split(/\s+/); const lines = []; let line = ''
+  for (const w of words) { const test = line ? `${line} ${w}` : w; if (g.measureText(test).width > 900 && line) { lines.push(line); line = w } else line = test }
+  if (line) lines.push(line)
+  let y = 560 - (lines.length - 1) * 48
+  for (const l of lines.slice(0, 3)) { g.fillText(l, 80, y); y += 96 }
+  g.fillStyle = '#d9d4ca'; g.font = '400 30px Sora, sans-serif'
+  const mins = Math.round(mkCurrent.tracks.reduce((a, t) => a + Math.max(0, t.end - t.start - XF), 0) / 60)
+  g.fillText(`${mkCurrent.tracks.length} tracks · ${mins} min${mkCurrent.artists.length ? ` · ${mkCurrent.artists.slice(0, 2).join(', ')}` : ''}`, 80, y + 6)
+  // tracklist
+  y += 80
+  g.font = '600 28px Sora, sans-serif'
+  const fit = (txt, max) => { let t = txt; while (g.measureText(t).width > max && t.length > 4) t = t.slice(0, -2); return t === txt ? t : `${t.trim()}…` }
+  mkCurrent.tracks.slice(0, 9).forEach((t, i) => {
+    g.fillStyle = '#f7b733'; g.fillText(String(i + 1).padStart(2, '0'), 80, y)
+    g.fillStyle = '#f7f3ea'; g.fillText(fit(t.title.replace(/\s*\[[^\]]*\]\s*$/, ''), 860), 140, y)
+    y += 48
+  })
+  if (mkCurrent.tracks.length > 9) { g.fillStyle = '#d9d4ca'; g.fillText(`+ ${mkCurrent.tracks.length - 9} more`, 140, y) }
+  g.fillStyle = 'rgba(247,243,234,.7)'; g.font = '400 24px Sora, sans-serif'; g.fillText('bryantheburrows.github.io/podigee-podcast-player', 80, H - 70)
+  coverBlob = await new Promise((r) => c.toBlob(r, 'image/png'))
+  const img = $('mk-cover'); if (img.dataset.url) URL.revokeObjectURL(img.dataset.url)
+  img.dataset.url = URL.createObjectURL(coverBlob); img.src = img.dataset.url
+}
+function fileName(ext) { return `${(mkCurrent.name || 'mix').replace(/[^\p{L}\p{N} _.-]+/gu, '').trim().replace(/\s+/g, ' ') || 'Afterglowing mix'}.${ext}` }
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove() }, 1000) }
+$('mk-save-cover').addEventListener('click', () => { if (coverBlob) { download(coverBlob, fileName('png')); toast('Cover saved to your device') } })
+$('mk-save-list').addEventListener('click', () => {
+  const lines = ['#EXTM3U', `#PLAYLIST:${mkCurrent.name}`]
+  for (const t of mkCurrent.tracks) {
+    const ep = epOf(t); if (!ep) continue
+    lines.push(`#EXTINF:${Math.round(t.end - t.start)},${t.title}`, `#EXTVLCOPT:start-time=${Math.round(t.start)}`, `#EXTVLCOPT:stop-time=${Math.round(t.end)}`, ep.audio)
+  }
+  download(new Blob([lines.join('\n') + '\n'], { type: 'audio/x-mpegurl' }), fileName('m3u'))
+  toast('Playlist saved — open it in VLC to play the mix')
+})
+function mkShareText() { return `${mkCurrent.name} — ${mkCurrent.tracks.length} tracks of progressive house & trance, mixed on Afterglowing 🎧` }
+function mkLinks() {
+  const url = mixUrl(mkCurrent.name, mkCurrent.artists, mkCurrent.tracks), text = mkShareText()
+  const e = encodeURIComponent
+  $('sh-wa').href = `https://wa.me/?text=${e(`${text} ${url}`)}`
+  $('sh-x').href = `https://twitter.com/intent/tweet?text=${e(text)}&url=${e(url)}`
+  $('sh-fb').href = `https://www.facebook.com/sharer/sharer.php?u=${e(url)}`
+  $('sh-tg').href = `https://t.me/share/url?url=${e(url)}&text=${e(text)}`
+  $('sh-rd').href = `https://www.reddit.com/submit?url=${e(url)}&title=${e(mkCurrent.name)}`
+}
+$('mk-share').addEventListener('click', async () => {
+  const url = mixUrl(mkCurrent.name, mkCurrent.artists, mkCurrent.tracks)
+  const file = coverBlob ? new File([coverBlob], fileName('png'), { type: 'image/png' }) : null
+  const data = { title: mkCurrent.name, text: `${mkShareText()} ${url}`, url }
+  try {
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ ...data, files: [file] })
+    else if (navigator.share) await navigator.share(data)
+    else { await navigator.clipboard.writeText(url); toast('Mix link copied') }
+  } catch (err) { if (err?.name !== 'AbortError') toast('Couldn’t open sharing — try Copy link') }
+})
+$('mk-copy').addEventListener('click', async () => {
+  const url = mixUrl(mkCurrent.name, mkCurrent.artists, mkCurrent.tracks)
+  try { await navigator.clipboard.writeText(url); toast('Mix link copied') } catch { prompt('Copy this link:', url) }
+})
+let renameTimer = 0
+$('mk-name').addEventListener('input', () => {
+  mkCurrent.name = $('mk-name').value.trim() || defaultMixName()
+  saveMix(); renderMix(); mkLinks()
+  clearTimeout(renameTimer); renameTimer = setTimeout(drawCover, 300)
+})
+$('mk-play').addEventListener('click', () => { $('mix-make-dlg').close(); mixPlay(0, MIX.tracks); $('mix-section').scrollIntoView({ behavior: 'smooth', block: 'start' }) })
+$('mk-close').addEventListener('click', () => $('mix-make-dlg').close())

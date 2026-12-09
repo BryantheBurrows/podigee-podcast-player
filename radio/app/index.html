@@ -126,7 +126,8 @@
       <p class="crate-sub">Tracks you add get blended into one set, ordered warm-up → peak → cool-down.</p>
       <div class="mix-bar" id="mix-bar" hidden>
         <div class="mb-info"><span class="mb-label" id="mb-label">Now mixing</span><span class="mb-title" id="mb-title"></span></div>
-        <div class="mb-progress" aria-hidden="true"><i id="mb-fill"></i></div>
+        <div class="mb-progress" id="mb-progress" aria-hidden="true"></div>
+        <div class="mb-times"><span id="mb-el">0:00</span><span id="mb-total"></span></div>
         <div class="mb-ctrls">
           <button type="button" id="mb-prev" aria-label="Previous track in the mix"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M19 5.5v13L9 12z" fill="currentColor"/></svg></button>
           <button type="button" id="mb-toggle" class="mb-big" aria-label="Pause the mix"><svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg></button>
@@ -211,6 +212,67 @@
     <button class="setting" type="button" id="mm-save">Save the mix…</button>
     <button class="setting" type="button" id="mm-close">Not now</button>
     <button class="ch-ok" type="button" id="mm-add">Add selected</button>
+  </div>
+</dialog>
+<dialog class="cast-help mix-dialog" id="mix-ready-dlg" aria-labelledby="mr-title">
+  <h2 id="mr-title">Five tracks in — mix them?</h2>
+  <p class="ch-lead">We’ll order them into a smooth set and blend each one into the next.</p>
+  <div class="mm-actions mr-first" id="mr-first">
+    <button class="setting" type="button" id="mr-go-more">Go for more tracks</button>
+    <button class="ch-ok" type="button" id="mr-mix-now">Mix it now</button>
+  </div>
+  <div id="mr-more" hidden>
+    <div class="seg-toggle" role="radiogroup" aria-label="Build the mix by">
+      <button type="button" role="radio" aria-checked="true" data-by="time">How long</button>
+      <button type="button" role="radio" aria-checked="false" data-by="count">How many tracks</button>
+    </div>
+    <label class="ms-label" for="mr-range" id="mr-range-label">Length of the mix</label>
+    <div class="mr-slider"><input type="range" id="mr-range" min="30" max="180" step="5" value="60"><output id="mr-out" for="mr-range">60 min</output></div>
+    <p class="ms-label">Lean towards</p>
+    <div class="mm-artists" id="mr-artists" role="group" aria-label="Lean towards these artists"></div>
+    <div class="mm-actions">
+      <button class="setting" type="button" id="mr-close">I’ll add them myself</button>
+      <button class="ch-ok" type="button" id="mr-build">Build my mix</button>
+    </div>
+  </div>
+</dialog>
+<dialog class="cast-help mix-dialog mix-make" id="mix-make-dlg" aria-labelledby="mk-title">
+  <h2 id="mk-title">Mixing your set…</h2>
+  <div class="mk-progress" id="mk-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="mk-title">
+    <div class="mk-track"><i id="mk-fill"></i></div><span class="mk-pct" id="mk-pct">0%</span>
+  </div>
+  <ol class="mk-steps" id="mk-steps">
+    <li data-step="tempo">Reading each track’s tempo</li>
+    <li data-step="energy">Mapping the energy</li>
+    <li data-step="order">Ordering warm-up → peak → cool-down</li>
+    <li data-step="fades">Lining up the crossfades</li>
+    <li data-step="cover">Designing your cover</li>
+  </ol>
+  <div class="mk-done" id="mk-done" hidden>
+    <img class="mk-cover" id="mk-cover" alt="Cover art for your mix">
+    <div class="mk-side">
+      <label class="ms-label" for="mk-name">Name your mix</label>
+      <input class="ms-input" id="mk-name" type="text" maxlength="60" autocomplete="off">
+      <p class="mk-meta" id="mk-meta"></p>
+      <button class="mix-play" type="button" id="mk-play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg>Play now</button>
+      <p class="ms-label">Save to device</p>
+      <div class="mk-row">
+        <button class="setting" type="button" id="mk-save-cover"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Cover image</button>
+        <button class="setting" type="button" id="mk-save-list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Playlist (VLC)</button>
+      </div>
+      <p class="ms-label">Share</p>
+      <div class="mk-row mk-social">
+        <button class="soc soc-native" type="button" id="mk-share">Share…</button>
+        <a class="soc" id="sh-wa" target="_blank" rel="noopener">WhatsApp</a>
+        <a class="soc" id="sh-x" target="_blank" rel="noopener">X</a>
+        <a class="soc" id="sh-fb" target="_blank" rel="noopener">Facebook</a>
+        <a class="soc" id="sh-tg" target="_blank" rel="noopener">Telegram</a>
+        <a class="soc" id="sh-rd" target="_blank" rel="noopener">Reddit</a>
+        <button class="soc" type="button" id="mk-copy">Copy link</button>
+      </div>
+      <p class="mk-note">Instagram or TikTok: tap Share… and pick the app — the cover goes with the link.</p>
+    </div>
+    <div class="mm-actions"><button class="setting" type="button" id="mk-close">Done</button></div>
   </div>
 </dialog>
 <dialog class="cast-help mix-dialog" id="mix-save-dlg" aria-labelledby="ms-title">
