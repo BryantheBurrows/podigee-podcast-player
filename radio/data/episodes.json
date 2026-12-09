@@ -1,12 +1,13 @@
 {
  "title": "Trance Radio",
- "updatedAt": "2026-12-09T19:06:34.406Z",
+ "updatedAt": "2026-12-09T19:17:44.341Z",
  "shows": [
   {
    "id": "gdjb",
    "name": "Global DJ Broadcast",
    "host": "Markus Schulz",
    "blurb": "Weekly two-hour mix blending progressive house, trance and darker Afterdark sounds.",
+   "color": "#f05a28",
    "kind": "feed",
    "feed": "https://feed.podbean.com/gdjb/feed.xml",
    "image": "https://pbcdn1.podbean.com/imglogo/image-logo/753195/GDJB-WEEKLY-COVER-ART_cmaqfm.jpg",
@@ -312,13 +313,14 @@
      "description": "Following his emotional Sunrise Set presentation for 2026, Markus Schulz looks ahead to a New York City visit with an early summer edition of Global DJ Broadcast. The show is highlighted by Not Over Yet, his tribute to the iconic Grace classic alongside Paul Oakenfold, as well as new music from Above & Beyond, Cristoph & Fahlberg, Kevin de Vries, Das Pharaoh and more. Progressive trance favorite Matt Fax provides the guestmix, featuring exclusive productions and remixes.\n\n \n\nThe Essentials with Markus Schulz\n\n01. Above & Beyond - Feel the Vibe\n\n02. Mees Salomé & Robby East - Mindstate [A Moment of Sunrise]\n\n03. Cristoph & Fahlberg - Set Your Mind\n\n04. Kevin de Vries, Stylo, Eli & Dani - In the Night\n\n05. Sander Kleinenberg & Helsloot - My Lexicon\n\n06. Ezequiel Arias - Psychodelia\n\n07. GRAZZE - Following the Truth (Das Pharaoh Remix) [Deeper Shades]\n\n08. Hel:sløwed x MIDI Kittyy - Can't Let You Go [In Bloom]\n\n09. Daniel Wanrooy - Burned\n\n10. Kryder - Pulse of Hearts\n\n11. Darren Tate - Child of the Times\n\n12. Atlantis - Fiji (Oliver Smith Remix)\n\n13. Paul Oakenfold x Markus Schulz x Grace - Not Over Yet\n\n14. Eelke Kleijn - Feel It, See It\n\n15. Veerus & Mattia Saviolo - Move Your Body [Down the Rabbit Hole]\n\n16. Mike P.U.S.H. vs. Rank 1 - Zenith [Hall of Fame]\n\n \n\nMatt Fax\n\n01. Matt Fax - Till You Let Go\n\n02. Matt Fax - Tomorrow\n\n03. Markus Schulz & Matt Fax - The New World\n\n04. ID - ID\n\n05. Avenue One - Coming Back For More (Matt Fax Remix)\n\n06. Armin van Buuren - Lifting You Higher (Matt Fax Remix)\n\n07. Seven Lions - Breaking Me (Matt Fax Remix)\n\n \n\nThe Final 30\n\n17. Nemke - Maia\n\n18. Johan Gielen presents Airscape - Trance Society\n\n19. Exolight & Suncatcher - The Journey\n\n20. ALAT - Kreator\n\n21. Markus Schulz & Daxson - Reverence (Robert Nickson Remix)\n\n22. C-Systems - Beyond Control\n\n23. Mike EFEX - Talk to Me\n\n24. The Thrillseekers - When Darkness Falls"
     }
    ],
-   "checkedAt": "2026-12-09T19:06:34.406Z"
+   "checkedAt": "2026-12-09T19:17:44.341Z"
   },
   {
    "id": "vonyc",
    "name": "VONYC Sessions",
    "host": "Paul van Dyk",
    "blurb": "Uplifting trance, progressive and energetic electronic music, every week.",
+   "color": "#22b3b5",
    "kind": "feed",
    "feed": "https://portal-api.thisisdistorted.com/xml/paul-van-dyk-s-vonyc-sessions-podcast",
    "image": "https://distorted-dev.s3.amazonaws.com/VONYCNewArt2024.jpg",
@@ -624,13 +626,14 @@
      "description": "Welcome to the Vonyc Sessions Podcast.. 60mins of the very best new electronic music from around the world, hand-picked and hosted by Grammy award-winning producer and DJ Paul Van Dyk. For more info about the globally syndicated show visit www.paulvandyk.com          \n          \n\nOrkidea - XP100 (Extended Mix) [Pure Progressive]\nGRAZZE - Following The Truth (Das Pharaoh Remix) [UV] \nKatoff - The Signal [Vandit]\nSergue - Under My Skin [Vandit]\nKRCL & Hard Reset ft. Eleonora - The Quest [Vandit]\nAurien & Jab Vix - Empatia [Vandit] \nMatt Fax & 88Birds - High On Life [Colorize Enhanced]\nSemblance Smile, Othrside - Obsessions [Area53]\nMike McCarthy Pres. Code Name Mike - Skybound Anthem [Vandit]\nGabrielle Ag & Martin Huge - Aporia [Vandit]\nAmos & Riot Night - All I've Ever Known [Vandit] \nDiago - The Space [Vandit]\nRichard Durand & Ciaran McAuley & JES - Seperate Ways [Black Hole Recordings]\nChris Bekker - HEIMAT B (Chris Bekker THE Remix Extended) [Vandit] \nJoris Voorn x Funk D'Void - Diabla [Armada Music]\nGoodboys, Korolova - The Present [Captive Soul] \nKevin de Vries, Stylo, Eli & Dani - In The Night [Future Rave] \nPaul van Dyk & LOUT Take Me Away [Vandit]\nBLR & Amber Revival - Breathless (Podium Mix Extended) [blooom⋮]\nChe Jose - Watch the Tempo  [F.T.F.T] \nFirebass , Benja Millan - Elastic Bassline [IAMT Red] \nPaul van Dyk & Sue McLaren - Love Is Enough [Vandit]\nFaris & Andre Walter - Quantum Sunrise [Drizzly Eclipse]\nOla Roström - False Paradise [IAMT Red] \nRiva & Maarten de Jong - Stringer [Armada]\nRein (NL) - Glitch [IAMT]\nCET 101 - La Musica De Ilega - [VANTEC] \nSteve Dekay & Spencer Newell - Phorya [High Voltage]\nOxia - Domino (Space 92 Extended Remix) [Armada Music]"
     }
    ],
-   "checkedAt": "2026-12-09T19:06:34.406Z"
+   "checkedAt": "2026-12-09T19:17:44.341Z"
   },
   {
    "id": "pure-trance",
    "name": "Pure Trance Radio",
    "host": "Solarstone",
    "blurb": "Melodic, hypnotic and classic-sounding progressive and uplifting trance.",
+   "color": "#f7b733",
    "kind": "feed",
    "feed": "https://feed.podbean.com/richve/feed.xml",
    "image": "https://pbcdn1.podbean.com/imglogo/image-logo/21563534/PTRadioIdentity-Banner-Square1-3C4OF76dQGpmCUurb0t9.jpg",
@@ -936,13 +939,14 @@
      "description": "Solarstone pres. Pure Trance Radio Episode 477\n\n01. Christian Burns - Darker Days (Avenue One Remix) [Black Hole]\n\n02. Cosmic Gate & Pretty Pink - Bloom (from 'Perspectives') [Black Hole]\n\n03. Bill McGruddy x Ariel C - I Fell In Love With An Alien [Black Hole]\n\n04. Benya feat.  Ava - Change You (Maratone Remix) [Maralyzed]\n\n05. Tim French & Mallinder - Frisson [Hooj Choons]\n\nIt's Not The Kind Of Thing We Usually Play... But We Like It Anyway:\n\n06. JES - Everybody Wants To Rule The World [Magik Muzik]\n\n07. Glenn Morrison & Night Waves - Living Out [Hooj Choons]\n\n08. Ray Lander - Mission Control [Toneplay]\n\n09. Cold Blue - We Are Made Of Love [Black Hole]\n\n10. Push - Back When We Believed [Black Hole]\n\n11. Jesh Bargota - Memoria [Pure Trance]\n\n12. DJ CØSMIC DREAM - FRIDAY [Insignia]\n\n13. Stoneface & Terminal - Sun & You [FSOE]\n\n14. Johan Gielen x CYB - Now [Magik Muzik]\n\n15. Blackromeo - Kwame [Pure Trance]\n\n16. Pierre Pienaar - Ember [Pure Trance NEON]\n\nBig Tune:\n\n17. Solarstone & Susie Ledge - Haunt Me [Black Hole]\n\nOh Yeah:\n\n20. Baby Doc & The Dentist - Tales Of The Seraphim [Prolekult]\n\nChillout Moment:\n\n21. Jakob Ahlbom - Coda [Epidemic Sound]\n\nEnd"
     }
    ],
-   "checkedAt": "2026-12-09T19:06:34.406Z"
+   "checkedAt": "2026-12-09T19:17:44.341Z"
   },
   {
    "id": "resonation",
    "name": "Resonation Radio",
    "host": "Ferry Corsten",
    "blurb": "Ferry Corsten's weekly hour of trance and progressive. Took over from Corsten's Countdown.",
+   "color": "#b9a6f2",
    "kind": "feed",
    "feed": "https://corstenscountdown.radiopush.net/podcast.xml",
    "image": "https://corstenscountdown.radiopush.net/resonation-radio.jpg",
@@ -1248,13 +1252,14 @@
      "description": "Subscribe at http://www.youtube.com/ferrycorsten\n\nCheck out my tour dates, merchandise & more: https://linktr.ee/ferrycorstenofficial\n\nGet my Trance DJ Masterclass: https://djtips.co/ferry-course\n\nWhat better way to kick off the summer festival season than with a special Resonation episode featuring Ferry Corsten’s live set from the mainstage of Free Your Mind Festival in the Netherlands. No talking—just pure music, festival energy, and summer vibes from start to finish. Turn it up and enjoy!\n\nLinks:\n\nhttp://www.ferrycorsten.com\n\nhttp://www.instagram.com/ferrycorsten\n\nhttp://www.twitter.com/ferrycorsten\n\nhttp://www.facebook.com/ferrycorsten\n\nhttp://www.tiktok.com/ferrycorstenofficial\nTracklist:\nFerry Corsten - Connect (Intro) [Flashover]\nYotto - Aero [Odd One Out]\nBigfett - Inner Child [ZeroThree]\nYotto & Cassian vs. Da Hool - Love Parade [Afterlife]\nTrack 05     Cubicore - Till I Collapse [Catalystic]\nTrack 06      Ferry Corsten x Ruben De Ronde x NRG2000 - Rise Up (Avira Remix) [Flashover]\nEmpire Of The Sun - Alive (Alok Remix) [Capitol]\nWeska, Charlie Rock - House It Up [Hyperwax]\nFerry Corsten - Punk (Tom Staar Remix) [Flashover]\nFerry Corsten - Lose Myself [Flashover]\nSander Van Doorn & BLR - Touching Myself [Doorn]\nR3HAB, Orem - Watch My Heart Go...[CYB3RPVNK]\nLeon Bolier x Mostly Cloudy - Charge [Black Hole]\nMiss Monique, Kapuchon, GLZ - Hot Sauce [AETERNA]\nID - Meltdown [White Label]\nAVIRA & Silvio Soul - Aurea [Armada]"
     }
    ],
-   "checkedAt": "2026-12-09T19:06:34.406Z"
+   "checkedAt": "2026-12-09T19:17:44.341Z"
   },
   {
    "id": "fsoe",
    "name": "Future Sound of Egypt",
    "host": "Aly & Fila",
    "blurb": "High-energy, uplifting and vocal trance from Cairo. The podcast feed stopped in 2025; new episodes go to streaming services.",
+   "color": "#f7b733",
    "kind": "link",
    "link": "https://futuresoundofegypt.com/blogs/blog",
    "linkLabel": "Episodes on futuresoundofegypt.com"
@@ -1264,6 +1269,7 @@
    "name": "A State of Trance",
    "host": "Armin van Buuren",
    "blurb": "The biggest weekly trance radio show. Full episodes aren't published as a podcast.",
+   "color": "#22b3b5",
    "kind": "link",
    "link": "https://www.astateoftrance.com/",
    "linkLabel": "Listen on astateoftrance.com"
@@ -1273,6 +1279,7 @@
    "name": "Group Therapy",
    "host": "Above & Beyond",
    "blurb": "Progressive trance, melodic house and Anjunabeats releases. New episodes go to SoundCloud.",
+   "color": "#f05a28",
    "kind": "link",
    "link": "https://soundcloud.com/aboveandbeyond",
    "linkLabel": "Listen on SoundCloud"
