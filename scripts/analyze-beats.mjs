@@ -22,13 +22,15 @@ const RATE = 8000 // decode rate (Hz); plenty for kick and hat energy
 const FPS = 20 // frames per second in the beat map
 const PER_SHOW = Number(process.env.BEATS_PER_SHOW || 4) // newest episodes per show to keep mapped
 const BUDGET_MS = Number(process.env.BEATS_BUDGET_MS || 12 * 60 * 1000) // stop starting new work after this
+const EPISODE_MS = Number(process.env.BEATS_EPISODE_MS || 4 * 60 * 1000) // give up on one slow download after this
 
 const fileFor = (id) => `${crypto.createHash('sha1').update(id).digest('hex').slice(0, 16)}.bin`
 const exists = (p) => fs.access(p).then(() => true, () => false)
 
-function analyze(url) {
+function analyze(url, limitMs) {
   return new Promise((resolve, reject) => {
     const ff = spawn('ffmpeg', ['-nostdin', '-loglevel', 'error', '-user_agent', 'AfterglowRadio/1.0',
+      '-rw_timeout', '30000000', '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5',
       '-i', url, '-vn', '-ac', '1', '-ar', String(RATE), '-f', 's16le', '-'], { stdio: ['ignore', 'pipe', 'pipe'] })
     const hop = RATE / FPS
     // One-pole filters: low-pass ~150 Hz for the kick, high-pass ~3 kHz for hats.
@@ -38,6 +40,8 @@ function analyze(url) {
     const bass = [], high = []
     let carry = null
     let err = ''
+    let timedOut = false
+    const timer = setTimeout(() => { timedOut = true; ff.kill('SIGKILL') }, limitMs)
     ff.stderr.on('data', (d) => { err += d })
     ff.stdout.on('data', (chunk) => {
       if (carry) { chunk = Buffer.concat([carry, chunk]); carry = null }
@@ -55,8 +59,10 @@ function analyze(url) {
         }
       }
     })
-    ff.on('error', reject)
+    ff.on('error', (e) => { clearTimeout(timer); reject(e) })
     ff.on('close', (code) => {
+      clearTimeout(timer)
+      if (timedOut) return reject(new Error(`download too slow, skipped after ${Math.round(limitMs / 1000)} s (will retry next run)`))
       if (code !== 0 && bass.length < FPS * 30) return reject(new Error(err.trim().split('\n').pop() || `ffmpeg exited ${code}`))
       resolve({ bass, high })
     })
@@ -98,13 +104,15 @@ async function main() {
     if (Date.now() - started > BUDGET_MS) { console.log(`Time budget used; ${todo.length - done} episode(s) left for the next run.`); break }
     const t0 = Date.now()
     try {
-      const { bass, high } = await analyze(ep.audio)
+      const left = BUDGET_MS - (Date.now() - started)
+      const { bass, high } = await analyze(ep.audio, Math.max(30000, Math.min(EPISODE_MS, left)))
       const b = quantize(bass), h = quantize(high)
       const out = new Uint8Array(b.length)
       for (let i = 0; i < b.length; i++) out[i] = (b[i] << 4) | h[i]
       await fs.writeFile(path.join(beatsDir, name), out)
       ep.beats = `beats/${name}`
       keep.add(name)
+      await fs.writeFile(file, JSON.stringify(data, null, 1) + '\n') // save as we go
       console.log(`♪ ${show.name}: ${ep.title} — ${Math.round(b.length / FPS / 60)} min mapped in ${Math.round((Date.now() - t0) / 1000)} s`)
     } catch (error) {
       console.error(`✗ ${show.name}: ${ep.title} — ${error.message}`)
