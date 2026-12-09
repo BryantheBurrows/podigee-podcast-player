@@ -720,10 +720,12 @@ $('crate').addEventListener('click', (e) => {
 })
 
 let toastTimer = 0
-function toast(msg) {
+function toast(msg, action) {
   const el = $('toast')
   el.textContent = msg; el.hidden = false
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true }, 3200)
+  el.onclick = action || null
+  el.classList.toggle('has-action', !!action)
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true }, action ? 7000 : 3200)
 }
 
 // ---------- Cast to a device ----------
@@ -855,8 +857,10 @@ function airplayTarget() {
 async function castClick() {
   if (cast.active) { GC.ctx.endCurrentSession(true); return }
   if (GC.ready) {
+    const noneFound = () => GC.ctx.getCastState() === window.cast.framework.CastState.NO_DEVICES_AVAILABLE
     try { await GC.ctx.requestSession() } catch (error) {
-      if (error !== 'cancel' && error?.code !== 'cancel') toast('No device answered. Make sure your Chromecast or TV is on and on the same Wi-Fi.')
+      const cancelled = error === 'cancel' || error?.code === 'cancel'
+      if (!cancelled || noneFound()) openCastHelp()
     }
     return
   }
@@ -864,12 +868,15 @@ async function castClick() {
   if ('WebKitPlaybackTargetAvailabilityEvent' in window || /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && !window.chrome) {
     if (!current) { toast('Pick an episode first, then cast it.'); return }
     const a = airplayTarget()
-    if (a && airplay.available === false) { toast('No AirPlay device found. Check the Apple TV or AirPlay TV is on and on the same Wi-Fi.'); return }
-    if (a) { a.webkitShowPlaybackTargetPicker(); return }
+    if (a) {
+      a.webkitShowPlaybackTargetPicker()
+      setTimeout(() => toast("Don't see your TV? Tap here for help", () => openCastHelp()), 600)
+      return
+    }
     toast('Start the episode, then tap Cast again — or use AirPlay in Control Center.')
     return
   }
-  toast('This browser can’t cast. Open the site in Chrome (Android, Windows, Mac) or Safari (iPhone, Mac).')
+  openCastHelp()
 }
 castButtons.forEach((b) => b.addEventListener('click', castClick))
 setCastUi()
@@ -1017,3 +1024,63 @@ async function outputClick(e) {
   toast("Connect your Bluetooth speaker or headphones in your computer's Bluetooth settings and Afterglow plays through it. To switch, use the sound output menu in your system settings.")
 }
 document.querySelectorAll('.bt-btn').forEach((b) => { b.hidden = isReceiver; b.addEventListener('click', outputClick) })
+
+// ---------- Casting help: the usual reasons a TV on the same Wi-Fi doesn't show up ----------
+function castHelpFor() {
+  const ua = navigator.userAgent
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
+  const chrome = !!window.chrome && !ios
+  const mac = /Macintosh/.test(ua) && !ios
+  const NOT_CAST = 'Samsung, LG, Roku, Fire TV and Apple TV don’t use Google Cast. Most newer Samsung and LG TVs and every Apple TV use AirPlay instead.'
+  const SAME_NET = 'Use the same Wi-Fi as the TV, not a guest network or a separate 5 GHz/2.4 GHz “-5G” network, and switch off any VPN while casting.'
+  if (ios) return {
+    lead: 'On iPhone and iPad, websites can only play to AirPlay devices: Apple TV, HomePod, AirPlay speakers and AirPlay TVs (most newer Samsung, LG, Sony and Vizio). Chromecast and Google TV can’t be reached from a website on iPhone.',
+    steps: [
+      'Turn AirPlay on in the TV: on Samsung and LG it’s in Settings › General (or Connection) › Apple AirPlay Settings. Set “Require code” to First time only.',
+      SAME_NET,
+      'Still nothing? Start the episode, open Control Center, press and hold the music controls and tap the AirPlay icon.',
+      'Have a Chromecast or Google TV? Open Afterglowing in Chrome on an Android phone or a computer instead.',
+    ] }
+  if (chrome && mac) return {
+    lead: 'Chrome on a Mac finds Chromecasts, Google TVs and TVs with Chromecast built in (Sony, Philips, TCL, Hisense and more).',
+    steps: [
+      'Let Chrome see your network: on the Mac open System Settings › Privacy & Security › Local Network, switch on Google Chrome, then quit and reopen Chrome. This is the most common reason nothing shows up.',
+      NOT_CAST + ' For those, open Afterglowing in Safari on this Mac and tap Cast to device.',
+      SAME_NET,
+      'Check the TV shows up in Chrome’s own menu (⋮ › Cast…). If it doesn’t there either, restart the TV or Chromecast and your router.',
+    ] }
+  if (chrome && /Android/.test(ua)) return {
+    lead: 'Chrome on Android finds Chromecasts, Google TVs and TVs with Chromecast built in.',
+    steps: [
+      'Give Chrome permission to find devices: Settings › Apps › Chrome › Permissions › Nearby devices › Allow.',
+      'Check the TV appears in the Google Home app. If it doesn’t, restart it and your router.',
+      NOT_CAST,
+      SAME_NET,
+    ] }
+  if (chrome) return {
+    lead: 'Chrome finds Chromecasts, Google TVs and TVs with Chromecast built in.',
+    steps: [
+      'On Windows, set your Wi-Fi to a Private network (Settings › Network & internet › Wi-Fi › your network) and allow Chrome through the firewall on private networks.',
+      NOT_CAST,
+      SAME_NET,
+      'Check the TV shows up in Chrome’s own menu (⋮ › Cast…). If not, restart the TV or Chromecast and your router.',
+    ] }
+  if (mac) return {
+    lead: 'Safari on a Mac plays to AirPlay devices: Apple TV, HomePod, AirPlay speakers and AirPlay TVs.',
+    steps: [
+      'Turn AirPlay on in the TV (Samsung and LG: Settings › General › Apple AirPlay Settings).',
+      SAME_NET,
+      'Have a Chromecast or Google TV? Open Afterglowing in Chrome instead.',
+    ] }
+  return {
+    lead: 'This browser can’t cast. Open Afterglowing in Chrome (Android, Windows, Mac) for Chromecast and Google TV, or in Safari (iPhone, iPad, Mac) for AirPlay.',
+    steps: [SAME_NET] }
+}
+function openCastHelp() {
+  const h = castHelpFor()
+  $('ch-lead').textContent = h.lead
+  $('ch-steps').innerHTML = h.steps.map((t) => `<li>${esc(t)}</li>`).join('')
+  const d = $('cast-help')
+  if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '')
+}
+$('cast-help').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close() })
