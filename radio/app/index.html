@@ -80,6 +80,7 @@
         </div>
         <div class="dock" role="group" aria-label="Actions">
           <button class="tile" id="save-id" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fillable" d="M6.5 3.5h11a1 1 0 0 1 1 1v16l-6.5-4.2-6.5 4.2v-16a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path class="plus" d="M12 7.5v6M9 10.5h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span id="save-label">Save the ID</span></button>
+          <button class="tile" id="mix-add" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5l8 10h5M3 17h5l2.5-3.1M13.5 10.1 16 7h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M18.5 4.5 21 7l-2.5 2.5M18.5 14.5 21 17l-2.5 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Mix me up</span></button>
           <button class="tile" id="open-stage" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M9 15v-3M12 15V9M15 15v-5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Stage view</span></button>
           <button class="tile cast-btn" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18a3 3 0 0 1 3 3M3 14a7 7 0 0 1 7 7M3 10a11 11 0 0 1 11 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 7V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="cast-label">Cast to device</span></button>
         </div>
@@ -115,6 +116,36 @@
       <h2 id="crate-heading" class="section-title">Your Crate</h2>
       <p class="crate-sub">IDs you saved for later. Tap one to drop back in at that moment.</p>
       <ol class="crate-list" id="crate"></ol>
+    </section>
+
+    <section aria-labelledby="mix-heading" class="mixup" id="mix-section" hidden>
+      <div class="mix-head">
+        <h2 id="mix-heading" class="section-title">Mix Me Up</h2>
+        <p class="mix-arc" id="mix-arc"></p>
+      </div>
+      <p class="crate-sub">Tracks you add get blended into one set, ordered warm-up → peak → cool-down.</p>
+      <div class="mix-bar" id="mix-bar" hidden>
+        <div class="mb-info"><span class="mb-label" id="mb-label">Now mixing</span><span class="mb-title" id="mb-title"></span></div>
+        <div class="mb-progress" aria-hidden="true"><i id="mb-fill"></i></div>
+        <div class="mb-ctrls">
+          <button type="button" id="mb-prev" aria-label="Previous track in the mix"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M19 5.5v13L9 12z" fill="currentColor"/></svg></button>
+          <button type="button" id="mb-toggle" class="mb-big" aria-label="Pause the mix"><svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg></button>
+          <button type="button" id="mb-next" aria-label="Next track in the mix"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M5 5.5v13L15 12z" fill="currentColor"/></svg></button>
+          <button type="button" id="mb-stop" class="mb-stop">Stop</button>
+        </div>
+      </div>
+      <ol class="mix-list" id="mix-list"></ol>
+      <div class="mix-actions">
+        <button class="mix-play" id="mix-play" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg>Play the mix</button>
+        <button class="setting" id="mix-more" type="button">More like these</button>
+        <button class="setting" id="mix-save" type="button">Save mix</button>
+        <button class="setting" id="mix-share" type="button">Share</button>
+        <button class="setting" id="mix-clear" type="button">Clear</button>
+      </div>
+      <div id="mixes-wrap" hidden>
+        <h3 class="mix-subhead">Your mixes</h3>
+        <ol class="crate-list" id="mixes"></ol>
+      </div>
     </section>
 
     <section aria-labelledby="also-heading" class="also">
@@ -165,11 +196,38 @@
       <button class="sv-c big" id="sv-toggle" type="button" aria-label="Pause"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg><svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></button>
       <button class="sv-c" id="sv-next" type="button" aria-label="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M5 5.5v13L15 12z" fill="currentColor"/></svg></button>
       <button class="sv-btn sv-save" id="sv-save" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fillable" d="M6.5 3.5h11a1 1 0 0 1 1 1v16l-6.5-4.2-6.5 4.2v-16a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path class="plus" d="M12 7.5v6M9 10.5h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span id="sv-save-label">Save the ID</span></button>
+      <button class="sv-btn sv-mix" id="sv-mix" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5l8 10h5M3 17h5l2.5-3.1M13.5 10.1 16 7h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M18.5 4.5 21 7l-2.5 2.5M18.5 14.5 21 17l-2.5 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Mix me up</span></button>
     </div>
   </div>
 </div>
 <div class="out-menu" id="out-menu" role="menu" hidden></div>
 <p class="toast" id="toast" role="status" hidden></p>
+<dialog class="cast-help mix-dialog" id="mix-more-dlg" aria-labelledby="mm-title">
+  <h2 id="mm-title">More like these?</h2>
+  <p class="ch-lead" id="mm-lead">Tracks that share artists, labels, energy and tempo with your mix.</p>
+  <div class="mm-artists" id="mm-artists" role="group" aria-label="Lean towards these artists"></div>
+  <ol class="mm-list" id="mm-list"></ol>
+  <div class="mm-actions">
+    <button class="setting" type="button" id="mm-save">Save the mix…</button>
+    <button class="setting" type="button" id="mm-close">Not now</button>
+    <button class="ch-ok" type="button" id="mm-add">Add selected</button>
+  </div>
+</dialog>
+<dialog class="cast-help mix-dialog" id="mix-save-dlg" aria-labelledby="ms-title">
+  <form method="dialog" id="ms-form">
+    <h2 id="ms-title">Save your mix</h2>
+    <label class="ms-label" for="ms-name">Name</label>
+    <input class="ms-input" id="ms-name" type="text" maxlength="60" required autocomplete="off">
+    <p class="ms-label" id="ms-artists-label">Preferred artists</p>
+    <div class="mm-artists" id="ms-artists" role="group" aria-labelledby="ms-artists-label"></div>
+    <label class="ms-label" for="ms-more">Add more artists (comma separated)</label>
+    <input class="ms-input" id="ms-more" type="text" autocomplete="off" placeholder="e.g. Ferry Corsten, Solarstone">
+    <div class="mm-actions">
+      <button class="setting" type="submit" value="cancel" formnovalidate>Cancel</button>
+      <button class="ch-ok" type="submit" value="save">Save mix</button>
+    </div>
+  </form>
+</dialog>
 <dialog class="cast-help" id="cast-help" aria-labelledby="ch-title">
   <h2 id="ch-title">Can't see your TV or speaker?</h2>
   <p class="ch-lead" id="ch-lead"></p>

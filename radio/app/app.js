@@ -83,6 +83,9 @@ async function load() {
   renderLinks()
   render()
   renderCrate()
+  MIX.pool = null
+  renderMix()
+  openSharedMix()
 
   const fromHash = decodeURIComponent((location.hash.match(/play=([^&]+)/) || [])[1] || '')
   const target = episodes.find((e) => e.id === fromHash)
@@ -416,6 +419,7 @@ function attachDeck(audio) {
   for (const ev of ['timeupdate', 'seeked']) audio.addEventListener(ev, updateDeck)
   audio.addEventListener('durationchange', () => { renderMarks(); updateDeck() })
   for (const ev of ['play', 'pause', 'waiting', 'playing', 'canplay', 'emptied', 'ended']) audio.addEventListener(ev, () => { setDeckState(); vizKick() })
+  audio.addEventListener('play', () => { if (MP.playing) mixStop() })
   audio.playbackRate = SPEEDS[Number(D.speed.dataset.i || 0)]
   setDeckState(); renderMarks(); updateDeck()
 }
@@ -1352,3 +1356,337 @@ function milkDraw(now, kick, hi, playing) {
   catch (error) { console.warn('MilkDrop render failed', error); MILK.state = 'failed'; tripApplyMode() }
 }
 $('sv-next-look').addEventListener('click', () => { if (!milkReady()) return; MILK.offset++; milkPick(1.2) })
+
+// ---------- Mix Me Up: build a set from tracks across episodes ----------
+// A mix track is a slice of an episode: a timed track, an estimated slot from a
+// numbered tracklist (≈), or a 5-minute moment for shows with no tracklist.
+const MIX = { tracks: store.read('mix', []), saved: store.read('mixes', []), pref: store.read('mix-pref', []),
+  prompted: store.read('mix-prompted', false), feats: new Map(), pool: null, picks: new Set() }
+const XF = 6 // crossfade seconds
+function saveMix() { store.write('mix', MIX.tracks); store.write('mixes', MIX.saved); store.write('mix-pref', MIX.pref); store.write('mix-prompted', MIX.prompted) }
+function splitArtists(str) {
+  return String(str || '').split(/\s+(?:x|&|and|vs\.?|feat\.?|ft\.?|pres\.?|with)\s+|,\s*/i).map((a) => a.trim()).filter((a) => a.length > 1 && a.length < 40)
+}
+function describeTrack(title) {
+  const label = (title.match(/\[([^\]]+)\]\s*$/) || [])[1] || ''
+  const clean = title.replace(/\[[^\]]*\]\s*$/, '').trim()
+  const dash = clean.split(/\s+[-–—]\s+/)
+  const artists = dash.length > 1 ? splitArtists(dash[0]) : []
+  const remix = (clean.match(/\(([^()]+?)\s+(?:Remix|Mix|Edit|Rework|Dub)\)/i) || [])[1]
+  if (remix && !/^(?:extended|original|radio|intro|club|progressive|vocal|instrumental|dub|piano|acoustic|uplifting|tech|deep|main|festival|vip|short|long)(?:\s+(?:extended|edit|version|club))?$/i.test(remix.trim())) artists.push(...splitArtists(remix))
+  return { artists: [...new Set(artists)], label }
+}
+function episodeTracks(ep) {
+  const { timed, plain } = parseTracklist(ep.description, ep.duration)
+  const out = []
+  if (timed.length) {
+    timed.forEach((t, i) => out.push({ start: t.start, end: timed[i + 1]?.start || ep.duration || t.start + 300, title: t.title, approx: false }))
+  } else if (plain.length >= 3 && ep.duration) {
+    const n = plain.length, slot = ep.duration / n
+    plain.forEach((t, i) => out.push({ start: Math.round(i * slot), end: Math.round((i + 1) * slot), title: t, approx: true }))
+  }
+  return out.map((t) => ({ id: `${ep.id}@${Math.round(t.start)}`, ep: ep.id, show: ep.show, epTitle: ep.title, ...t, ...describeTrack(t.title) }))
+}
+function mixTrackNow() {
+  if (!current) return null
+  const now = position()
+  const list = episodeTracks(current)
+  const hit = list.filter((t) => t.start <= now + 1).pop()
+  if (hit) return hit
+  const s = showsById.get(current.show)
+  const start = Math.max(0, Math.round(now - 20))
+  return { id: `${current.id}@${start}`, ep: current.id, show: current.show, epTitle: current.title, start, end: start + 300,
+    title: `${s?.name || 'Moment'} @ ${fmtTime(start)}`, approx: false, moment: true, artists: s?.host ? [s.host] : [], label: '' }
+}
+// Tempo and energy from the episode's beat map (20 frames a second: kick in the high nibble, highs in the low)
+async function beatBytes(ep) {
+  if (!ep?.beats) return null
+  if (beatCache.has(ep.id)) return beatCache.get(ep.id)
+  try { const r = await fetch(`data/${ep.beats}`); if (!r.ok) return null; const b = new Uint8Array(await r.arrayBuffer()); beatCache.set(ep.id, b); return b } catch { return null }
+}
+async function features(t) {
+  if (MIX.feats.has(t.id)) return MIX.feats.get(t.id)
+  const ep = episodes.find((e) => e.id === t.ep)
+  const b = await beatBytes(ep)
+  let f = null
+  if (b) {
+    const a = Math.floor(t.start * VIZ_FPS), z = Math.min(b.length, Math.floor(t.end * VIZ_FPS), a + 240 * VIZ_FPS)
+    if (z - a > 200) {
+      const k = []; let e = 0
+      for (let i = a; i < z; i++) { const v = b[i]; k.push(v >> 4); e += (v >> 4) + (v & 15) * 0.6 }
+      const at = (x) => { const i = Math.floor(x), fr = x - i; return (k[i] || 0) * (1 - fr) + (k[i + 1] || 0) * fr }
+      let best = 0, bestL = 0
+      for (let L = 8.0; L <= 10.5; L += 0.05) { let r = 0; for (let i = 0; i + L + 1 < k.length; i++) r += k[i] * at(i + L); if (r > best) { best = r; bestL = L } }
+      f = { energy: e / (z - a) / 24, bpm: bestL ? Math.round(60 * VIZ_FPS / bestL) : null }
+    }
+  }
+  MIX.feats.set(t.id, f)
+  return f
+}
+// Warm-up → peak (about two thirds in) → cool-down, never the same artist twice in a row
+async function autoOrder() {
+  const list = MIX.tracks
+  const fs = await Promise.all(list.map(features))
+  const scored = list.map((t, i) => ({ t, e: fs[i]?.energy ?? 0.45, bpm: fs[i]?.bpm || 0 }))
+  scored.sort((x, y) => x.e - y.e || x.bpm - y.bpm)
+  const rise = scored.filter((_, i) => i % 3 !== 2)
+  const fall = scored.filter((_, i) => i % 3 === 2).reverse()
+  const seq = rise.concat(fall).map((x) => x.t)
+  for (let i = 1; i < seq.length; i++) {
+    const clash = (a, b) => a && b && a.artists.some((x) => b.artists.includes(x))
+    if (clash(seq[i - 1], seq[i])) { const j = seq.findIndex((c, n) => n > i && !clash(seq[i - 1], c)); if (j > 0) [seq[i], seq[j]] = [seq[j], seq[i]] }
+  }
+  MIX.tracks = seq
+  saveMix()
+}
+const songKey = (t) => t.title.toLowerCase().replace(/\[[^\]]*\]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
+function mixAdd(t) {
+  if (!t) { toast('Start an episode first, then add what’s playing.'); return }
+  if (MIX.tracks.some((x) => x.id === t.id || (!t.moment && songKey(x) === songKey(t)))) { toast('That one’s already in your mix.'); return }
+  MIX.tracks.push(t)
+  saveMix(); renderMix()
+  toast(`Added to Mix Me Up: ${t.title}`)
+  autoOrder().then(renderMix)
+  if (MIX.tracks.length === 5 && !MIX.prompted) { MIX.prompted = true; saveMix(); setTimeout(openMixMore, 900) }
+}
+function bpmTag(f) { return f ? `${f.bpm ? `~${f.bpm} BPM · ` : ''}<span class="nrg" style="--e:${Math.min(1, 0.15 + f.energy * 3).toFixed(2)}" aria-label="energy ${Math.round(f.energy * 100)}%"></span>` : '' }
+function renderMix() {
+  const has = MIX.tracks.length > 0
+  $('mix-section').hidden = !has && !MIX.saved.length && !MP.playing
+  $('mix-list').innerHTML = MIX.tracks.map((t, n) => {
+    const s = showsById.get(t.show)
+    const f = MIX.feats.get(t.id)
+    return `<li class="mix-item${MP.playing && MP.list === MIX.tracks && MP.i === n ? ' on' : ''}">
+      <span class="mi-n">${n + 1}</span>
+      <span class="mi-main"><span class="ct">${t.approx ? '≈ ' : ''}${esc(t.title)}</span><span class="cm">${esc(s?.name || '')} · ${esc(fmtTime(t.start))}–${esc(fmtTime(t.end))} ${bpmTag(f)}</span></span>
+      <button class="del" type="button" data-mixdel="${n}" aria-label="Remove ${esc(t.title)} from the mix">Remove</button>
+    </li>`
+  }).join('') || '<li class="mix-empty">Add tracks with the Mix me up button while you listen.</li>'
+  const n = MIX.tracks.length
+  const mins = Math.round(MIX.tracks.reduce((a, t) => a + Math.max(0, t.end - t.start - XF), 0) / 60)
+  $('mix-arc').textContent = n ? `${n} track${n === 1 ? '' : 's'} · about ${mins} min · warm-up → peak → cool-down` : ''
+  for (const id of ['mix-play', 'mix-save', 'mix-share', 'mix-clear', 'mix-more']) $(id).disabled = !n
+  $('mixes-wrap').hidden = !MIX.saved.length
+  $('mixes').innerHTML = MIX.saved.map((m, i) => `<li class="crate-item mix-saved">
+      <button class="go" type="button" data-mixload="${i}"><span class="ct">${esc(m.name)}</span><span class="cm">${m.tracks.length} tracks${m.artists.length ? ` · ${esc(m.artists.slice(0, 4).join(', '))}` : ''}${m.shared ? ' · shared with you' : ''}</span></button>
+      <button class="del" type="button" data-mixshare="${i}">Share</button>
+      <button class="del" type="button" data-mixrm="${i}" aria-label="Delete ${esc(m.name)}">Delete</button>
+    </li>`).join('')
+}
+$('mix-add').addEventListener('click', () => mixAdd(mixTrackNow()))
+$('sv-mix').addEventListener('click', () => mixAdd(mixTrackNow()))
+$('mix-list').addEventListener('click', (e) => {
+  const d = e.target.closest('[data-mixdel]'); if (!d) return
+  MIX.tracks.splice(Number(d.dataset.mixdel), 1); saveMix(); renderMix()
+})
+$('mix-clear').addEventListener('click', () => { if (MP.playing && MP.list === MIX.tracks) mixStop(); MIX.tracks = []; MIX.prompted = false; saveMix(); renderMix() })
+$('mixes').addEventListener('click', (e) => {
+  const l = e.target.closest('[data-mixload]'), sh = e.target.closest('[data-mixshare]'), rm = e.target.closest('[data-mixrm]')
+  if (l) { const m = MIX.saved[Number(l.dataset.mixload)]; MIX.tracks = m.tracks.slice(); MIX.pref = m.artists.slice(); saveMix(); renderMix(); mixPlay(0); toast(`Playing ${m.name}`) }
+  if (sh) { const m = MIX.saved[Number(sh.dataset.mixshare)]; shareMix(m.name, m.artists, m.tracks) }
+  if (rm) { MIX.saved.splice(Number(rm.dataset.mixrm), 1); saveMix(); renderMix() }
+})
+
+// ---------- The mix player: two decks, crossfading between slices ----------
+const MP = { decks: [new Audio(), new Audio()], d: 0, i: 0, list: [], playing: false, paused: false, fading: false, canFade: false }
+{ const probe = new Audio(); probe.volume = 0.5; MP.canFade = Math.abs(probe.volume - 0.5) < 0.01 } // iPhone keeps volume at 1
+MP.decks.forEach((a) => { a.preload = 'auto'; a.setAttribute('x-webkit-airplay', 'allow'); a.addEventListener('timeupdate', mixTick) })
+function epOf(t) { return episodes.find((e) => e.id === t.ep) }
+function loadDeck(a, t) {
+  const ep = epOf(t); if (!ep) return false
+  if (a.dataset.src !== ep.audio) { a.src = ep.audio; a.dataset.src = ep.audio }
+  const seek = () => { try { a.currentTime = t.start } catch { /* not seekable yet */ } }
+  if (a.readyState >= 1) seek(); else a.addEventListener('loadedmetadata', seek, { once: true })
+  return true
+}
+function mixPlay(i, list = MIX.tracks) {
+  if (!list.length) return
+  const app = podigeeApp(); if (app && !app.player.media.paused) app.player.pause()
+  if (cast.active) toast('The mix plays on this device. Stop casting to hear it here, or mirror your screen.')
+  MP.list = list; MP.playing = true; MP.paused = false
+  const prev = MP.decks[MP.d]
+  MP.d = 1 - MP.d
+  const a = MP.decks[MP.d]
+  MP.i = Math.max(0, Math.min(i, list.length - 1))
+  if (!loadDeck(a, list[MP.i])) { mixNext(); return }
+  a.volume = MP.canFade && !prev.paused ? 0 : 1
+  a.play().catch(() => toast('Tap Play the mix again to start.'))
+  if (!prev.paused) {
+    if (MP.canFade) fade(prev, a); else prev.pause()
+  }
+  // unlock the other deck inside this tap, so later transitions may start it (iPhone)
+  const other = MP.decks[1 - MP.d]
+  if (!other.dataset.unlocked && list[MP.i + 1]) { loadDeck(other, list[MP.i + 1]); other.muted = true; other.play().then(() => { other.pause(); other.muted = false; other.dataset.unlocked = '1' }).catch(() => { other.muted = false }) }
+  mediaSessionFor(list[MP.i])
+  renderMixBar(); renderMix()
+}
+function fade(out, inn) {
+  MP.fading = true
+  const t0 = performance.now()
+  const step = (ts) => {
+    const x = Math.min(1, (ts - t0) / (XF * 1000))
+    // equal-power curve so the blend doesn't dip
+    inn.volume = Math.sin(x * Math.PI / 2); out.volume = Math.cos(x * Math.PI / 2)
+    if (x < 1) requestAnimationFrame(step); else { out.pause(); out.volume = 1; MP.fading = false }
+  }
+  requestAnimationFrame(step)
+}
+function mixTick(e) {
+  const a = MP.decks[MP.d]
+  if (e.target !== a || !MP.playing) return
+  const t = MP.list[MP.i]; if (!t) return
+  const lead = MP.canFade ? XF : 0.3
+  if (a.currentTime >= t.end - lead && !MP.fading) { if (MP.i + 1 < MP.list.length) mixPlay(MP.i + 1, MP.list); else mixStop() }
+  const fill = $('mb-fill'); if (fill) fill.style.width = `${Math.max(0, Math.min(100, ((a.currentTime - t.start) / Math.max(1, t.end - t.start)) * 100))}%`
+}
+function mixNext() { if (MP.i + 1 < MP.list.length) mixPlay(MP.i + 1, MP.list); else mixStop() }
+function mixStop() { MP.decks.forEach((a) => { a.pause(); a.volume = 1 }); MP.playing = false; MP.paused = false; MP.fading = false; renderMixBar(); renderMix() }
+function renderMixBar() {
+  $('mix-bar').hidden = !MP.playing
+  if (!MP.playing) return
+  const t = MP.list[MP.i]
+  $('mb-label').textContent = `Now mixing · ${MP.i + 1} of ${MP.list.length}`
+  $('mb-title').textContent = `${t.approx ? '≈ ' : ''}${t.title}`
+  $('mix-bar').classList.toggle('is-paused', MP.paused)
+  $('mb-toggle').setAttribute('aria-label', MP.paused ? 'Play the mix' : 'Pause the mix')
+}
+function mediaSessionFor(t) {
+  if (!('mediaSession' in navigator)) return
+  const s = showsById.get(t.show)
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artists.join(', ') || s?.host || '', album: 'Mix Me Up · Afterglowing', artwork: s?.image ? [{ src: s.image }] : [] })
+    navigator.mediaSession.setActionHandler('nexttrack', () => mixNext())
+    navigator.mediaSession.setActionHandler('previoustrack', () => mixPlay(MP.i - 1, MP.list))
+  } catch { /* not supported */ }
+}
+$('mix-play').addEventListener('click', async () => { await autoOrder(); renderMix(); mixPlay(0) })
+$('mb-next').addEventListener('click', () => mixNext())
+$('mb-prev').addEventListener('click', () => mixPlay(MP.i - 1, MP.list))
+$('mb-stop').addEventListener('click', () => mixStop())
+$('mb-toggle').addEventListener('click', () => {
+  const a = MP.decks[MP.d]
+  if (MP.paused) { a.play(); MP.paused = false } else { MP.decks.forEach((d) => d.pause()); MP.paused = true }
+  renderMixBar()
+})
+
+// ---------- More like these ----------
+function allTracks() { if (!MIX.pool) MIX.pool = episodes.flatMap(episodeTracks); return MIX.pool }
+async function suggestions() {
+  const inMix = new Set(MIX.tracks.map((t) => t.id))
+  const seen = new Set(MIX.tracks.map(songKey))
+  const counts = new Map(); const labels = new Set(); const shows = new Set()
+  for (const t of MIX.tracks) { t.artists.forEach((a) => counts.set(a.toLowerCase(), (counts.get(a.toLowerCase()) || 0) + 1)); if (t.label) labels.add(t.label.toLowerCase()); shows.add(t.show) }
+  const pref = new Set(MIX.pref.map((a) => a.toLowerCase()))
+  const fs = (await Promise.all(MIX.tracks.map(features))).filter(Boolean)
+  const avgE = fs.length ? fs.reduce((a, f) => a + f.energy, 0) / fs.length : null
+  const bpms = fs.map((f) => f.bpm).filter(Boolean); const avgB = bpms.length ? bpms.reduce((a, b) => a + b, 0) / bpms.length : null
+  const pool = allTracks().filter((t) => !inMix.has(t.id))
+  // energy only for tracks of episodes with beat maps (loads a few small files)
+  await Promise.all(pool.filter((t) => epOf(t)?.beats).slice(0, 400).map(features))
+  const score = (t) => {
+    let s = 0
+    for (const a of t.artists) { const k = a.toLowerCase(); if (pref.has(k)) s += 4; s += 2 * Math.min(2, counts.get(k) || 0) }
+    if (t.label && labels.has(t.label.toLowerCase())) s += 1.2
+    if (shows.has(t.show)) s += 0.4
+    const f = MIX.feats.get(t.id)
+    if (f && avgE != null) s += 1.5 * Math.max(0, 1 - Math.abs(f.energy - avgE) * 3)
+    if (f?.bpm && avgB) s += Math.max(0, 1 - Math.abs(f.bpm - avgB) / 6)
+    if (t.approx) s -= 0.3
+    return s + (hashNum(t.id) % 100) / 1000
+  }
+  const ranked = pool.map((t) => [score(t), t]).sort((a, b) => b[0] - a[0])
+  const per = new Map(); const out = []
+  for (const [, t] of ranked) { const c = per.get(t.ep) || 0; const k = songKey(t); if (c >= 2 || seen.has(k)) continue; seen.add(k); per.set(t.ep, c + 1); out.push(t); if (out.length >= 8) break }
+  return out
+}
+function artistChips(el, selected, extra = []) {
+  const counts = new Map()
+  for (const t of MIX.tracks) for (const a of t.artists) counts.set(a, (counts.get(a) || 0) + 1)
+  const names = [...new Set([...selected, ...extra, ...[...counts.entries()].sort((a, b) => b[1] - a[1]).map(([a]) => a)])].slice(0, 14)
+  el.innerHTML = names.map((a) => `<button type="button" class="achip" aria-pressed="${selected.includes(a)}" data-artist="${esc(a)}">${esc(a)}</button>`).join('') || '<span class="cm">Artists appear here once your tracks list them.</span>'
+}
+async function openMixMore() {
+  const dlg = $('mix-more-dlg')
+  artistChips($('mm-artists'), MIX.pref)
+  $('mm-list').innerHTML = '<li class="cm">Finding tracks that match your mix’s energy and tempo…</li>'
+  if (!dlg.open) dlg.showModal()
+  MIX.picks = new Set()
+  const list = await suggestions()
+  MIX.suggested = list
+  $('mm-list').innerHTML = list.map((t, n) => `<li><label class="mm-row"><input type="checkbox" data-pick="${n}" checked><span><span class="ct">${t.approx ? '≈ ' : ''}${esc(t.title)}</span><span class="cm">${esc(showsById.get(t.show)?.name || '')} · ${esc(t.epTitle)} ${bpmTag(MIX.feats.get(t.id))}</span></span></label></li>`).join('') || '<li class="cm">No close matches yet — add a couple more tracks first.</li>'
+  list.forEach((_, n) => MIX.picks.add(n))
+}
+$('mix-more').addEventListener('click', openMixMore)
+$('mm-artists').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-artist]'); if (!b) return
+  const a = b.dataset.artist; const on = b.getAttribute('aria-pressed') !== 'true'
+  b.setAttribute('aria-pressed', String(on))
+  MIX.pref = on ? [...new Set([...MIX.pref, a])] : MIX.pref.filter((x) => x !== a)
+  saveMix(); openMixMore()
+})
+$('mm-list').addEventListener('change', (e) => { const c = e.target.closest('[data-pick]'); if (!c) return; const n = Number(c.dataset.pick); if (c.checked) MIX.picks.add(n); else MIX.picks.delete(n) })
+$('mm-add').addEventListener('click', async () => {
+  const add = [...MIX.picks].map((n) => MIX.suggested[n]).filter(Boolean)
+  MIX.tracks.push(...add.filter((t) => !MIX.tracks.some((x) => x.id === t.id || songKey(x) === songKey(t))))
+  $('mix-more-dlg').close(); saveMix(); await autoOrder(); renderMix()
+  toast(`Added ${add.length} track${add.length === 1 ? '' : 's'} — re-ordered for a smooth build`)
+})
+$('mm-close').addEventListener('click', () => $('mix-more-dlg').close())
+$('mm-save').addEventListener('click', () => { $('mix-more-dlg').close(); openMixSave() })
+
+// ---------- Save with a name and preferred artists ----------
+function openMixSave() {
+  const d = new Date()
+  $('ms-name').value = `Afterglow mix · ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`
+  $('ms-more').value = ''
+  artistChips($('ms-artists'), MIX.pref)
+  $('mix-save-dlg').showModal(); $('ms-name').select()
+}
+$('mix-save').addEventListener('click', openMixSave)
+$('ms-artists').addEventListener('click', (e) => { const b = e.target.closest('[data-artist]'); if (b) b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')) })
+$('mix-save-dlg').addEventListener('close', () => {
+  if ($('mix-save-dlg').returnValue !== 'save') return
+  const name = $('ms-name').value.trim() || 'My mix'
+  const artists = [...$('ms-artists').querySelectorAll('[aria-pressed="true"]')].map((b) => b.dataset.artist)
+    .concat(splitArtists($('ms-more').value))
+  MIX.pref = [...new Set(artists)]
+  MIX.saved.unshift({ id: Date.now(), name, artists: MIX.pref, tracks: MIX.tracks.slice() })
+  saveMix(); renderMix()
+  toast(`Saved “${name}” — find it under Your mixes`, () => shareMix(name, MIX.pref, MIX.tracks))
+})
+
+// ---------- Share: the whole mix travels in the link ----------
+function b64u(str) { return btoa(unescape(encodeURIComponent(str))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') }
+function unb64u(str) { return decodeURIComponent(escape(atob(str.replace(/-/g, '+').replace(/_/g, '/')))) }
+function mixUrl(name, artists, tracks) {
+  const data = { n: name, a: artists.slice(0, 10), t: tracks.slice(0, 40).map((t) => [hashNum(t.ep).toString(36), Math.round(t.start), Math.round(t.end), t.title.slice(0, 90), t.approx ? 1 : 0]) }
+  return `${location.origin}${location.pathname}?mix=${b64u(JSON.stringify(data))}`
+}
+async function shareMix(name, artists, tracks) {
+  if (!tracks.length) return
+  const url = mixUrl(name || 'My mix', artists || [], tracks)
+  const text = `${name} — ${tracks.length} tracks mixed on Afterglowing${artists?.length ? `, with ${artists.slice(0, 3).join(', ')}` : ''}`
+  if (navigator.share) { try { await navigator.share({ title: name, text, url }); return } catch (e) { if (e?.name === 'AbortError') return } }
+  try { await navigator.clipboard.writeText(url); toast('Mix link copied — paste it anywhere to share') }
+  catch { prompt('Copy this link to share your mix:', url) }
+}
+$('mix-share').addEventListener('click', () => shareMix(MIX.saved[0] && MIX.saved[0].tracks.length === MIX.tracks.length ? MIX.saved[0].name : 'My Afterglowing mix', MIX.pref, MIX.tracks))
+function openSharedMix() {
+  const q = new URLSearchParams(location.search).get('mix')
+  if (!q || !episodes.length) return
+  try {
+    const d = JSON.parse(unb64u(q))
+    const byHash = new Map(episodes.map((e) => [hashNum(e.id).toString(36), e]))
+    const tracks = (d.t || []).map(([h, start, end, title, approx]) => {
+      const ep = byHash.get(h); if (!ep) return null
+      return { id: `${ep.id}@${start}`, ep: ep.id, show: ep.show, epTitle: ep.title, start, end, title: String(title || ''), approx: !!approx, ...describeTrack(String(title || '')) }
+    }).filter(Boolean)
+    history.replaceState(null, '', location.pathname + location.hash)
+    if (!tracks.length) { toast('That mix uses episodes that have left the feed.'); return }
+    const name = String(d.n || 'Shared mix').slice(0, 60)
+    if (!MIX.saved.some((m) => m.name === name && m.tracks.length === tracks.length)) MIX.saved.unshift({ id: Date.now(), name, artists: (d.a || []).map(String), tracks, shared: true })
+    saveMix(); renderMix()
+    $('mix-section').scrollIntoView({ behavior: 'smooth', block: 'start' })
+    toast(`“${name}” was shared with you — tap it to play`)
+  } catch { toast('That mix link looks broken.') }
+}
