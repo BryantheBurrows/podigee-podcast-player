@@ -1,0 +1,53 @@
+@use 'variables' as *;
+@use '../default/index';
+@import url('https://fonts.googleapis.com/css2?family=Syne:wght@700&family=Manrope:wght@400;500;700&display=swap');
+
+// Afterglow overrides on top of the default theme
+.podcast-player {
+  font-family: Manrope, system-ui, sans-serif;
+  border-radius: 16px;
+  overflow: hidden;
+
+  .episode-basic-info .episode-title,
+  .episode-basic-info .episode-title a {
+    font-family: Syne, Manrope, sans-serif;
+    font-weight: 700;
+    color: #f7f3ea;
+  }
+
+  .episode-basic-info .episode-subtitle { color: $default-color; }
+
+  .controls .play-button {
+    background: #f7f3ea;
+    border-color: #f7f3ea;
+    color: #22272b;
+  }
+
+  .cover-image { border-radius: 14px; }
+
+  .controls-advanced .speed-select {
+    color: $default-color;
+    border: 1px solid rgba(247, 243, 234, 0.35);
+    border-radius: 12px;
+    padding: 0 8px;
+  }
+
+  .panels {
+    .chaptermarks ul li.active,
+    .chaptermarks ul li:hover,
+    .playlist ul li.active,
+    .playlist ul li:hover {
+      color: $background-color;
+    }
+
+    .share .share-copy-url { color: $default-color; background: #2c3236; }
+
+    .transcript .transcript-text li {
+      &:hover > *,
+      &.active > *,
+      &.search-highlight > * {
+        color: #f7f3ea;
+      }
+    }
+  }
+}

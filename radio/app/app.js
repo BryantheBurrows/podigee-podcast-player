@@ -4,7 +4,9 @@
 
 const NEW_WITHIN_DAYS = 14
 const PAGE = 30
-const PLAYER_THEME = 'default-dark'
+const PLAYER_THEME = 'afterglow'
+const FALLBACK_COLORS = { gdjb: '#f05a28', vonyc: '#22b3b5', 'pure-trance': '#f7b733', resonation: '#b9a6f2', asot: '#22b3b5', abgt: '#f05a28', fsoe: '#f7b733' }
+const colorOf = (s) => (s && /^#[0-9a-f]{3,8}$/i.test(s.color || '') ? s.color : FALLBACK_COLORS[s?.id] || '#f05a28')
 
 const $ = (id) => document.getElementById(id)
 const els = {
@@ -92,10 +94,10 @@ function render() {
   // Chips
   const feedShows = data.shows.filter((s) => s.kind === 'feed')
   const totalNew = episodes.filter(isNew).length
-  const chip = (id, label, count) =>
-    `<button class="chip" type="button" data-filter="${esc(id)}" aria-pressed="${filter === id}">${esc(label)}${count ? ` <span class="dot" aria-label="${count} new">${count}</span>` : ''}</button>`
+  const chip = (id, label, count, color) =>
+    `<button class="chip" type="button" data-filter="${esc(id)}" aria-pressed="${filter === id}">${color ? `<span class="tick" style="background:${esc(color)}"></span>` : ''}${esc(label)}${count ? ` <span class="count">· ${count} new</span>` : ''}</button>`
   els.chips.innerHTML = chip('all', 'All shows', totalNew) +
-    feedShows.map((s) => chip(s.id, s.name, episodes.filter((e) => e.show === s.id && isNew(e)).length)).join('')
+    feedShows.map((s) => chip(s.id, s.name, episodes.filter((e) => e.show === s.id && isNew(e)).length, colorOf(s))).join('')
   els.markAll.hidden = totalNew === 0
   document.title = `${totalNew ? `(${totalNew}) ` : ''}${data.title || 'Trance Radio'}`
 
@@ -111,13 +113,14 @@ function render() {
     const pct = pos && pos.d ? Math.min(100, Math.round((pos.t / pos.d) * 100)) : 0
     const badge = isNew(e) ? '<span class="badge">New</span>' : heard.has(e.id) && pct >= 90 ? '<span class="badge heard">Heard</span>' : ''
     return `<li class="ep${current && current.id === e.id ? ' current' : ''}" data-id="${esc(e.id)}">
+      <span class="strip" style="background:${esc(colorOf(s))}"></span>
       <img src="${esc(safeUrl(e.image) || safeUrl(s?.image))}" alt="" loading="lazy" width="64" height="64">
       <div>
-        <div class="show">${esc(s?.name)} ${badge}</div>
+        <div class="show">${esc(s?.name)} · ${esc(s?.host)} ${badge}</div>
         <h3>${esc(e.title)}</h3>
-        <div class="meta">${esc(fmtDate(e.date))}${e.duration ? ` · ${esc(fmtDuration(e.duration))}` : ''}${pct && pct < 90 ? ` · ${esc(fmtTime(pos.t))} in` : ''}</div>
         ${pct ? `<div class="progress" aria-hidden="true"><i style="width:${pct}%"></i></div>` : ''}
       </div>
+      <div class="meta">${esc(fmtDate(e.date))}${e.duration ? ` · ${esc(fmtDuration(e.duration))}` : ''}${pct && pct < 90 ? `<br>${esc(fmtTime(pos.t))} in` : ''}</div>
       <button class="play" type="button" data-play="${esc(e.id)}" aria-label="Play ${esc(e.title)}">${playIcon}</button>
       ${e.description ? `<details><summary>Show notes</summary><p class="notes">${esc(e.description)}</p></details>` : ''}
     </li>`
@@ -127,7 +130,7 @@ function render() {
 
 function renderLinks() {
   const linkShows = data.shows.filter((s) => s.kind === 'link')
-  els.links.innerHTML = linkShows.map((s) => `<article class="link-card">
+  els.links.innerHTML = linkShows.map((s) => `<article class="link-card" style="--c:${esc(colorOf(s))}">
       <h3>${esc(s.name)}</h3>
       <p>${esc(s.host)}</p>
       <p>${esc(s.blurb)}</p>
@@ -150,9 +153,11 @@ function select(ep, { autoplay = false, fromAlert = false } = {}) {
   els.nowLabel.textContent = fromAlert ? 'New episode — press play' : autoplay ? 'Now playing' : 'Ready to play'
   els.nowTitle.textContent = ep.title
   els.nowMeta.textContent = [s?.name, s?.host, fmtDate(ep.date), fmtDuration(ep.duration)].filter(Boolean).join(' · ')
+  document.documentElement.style.setProperty('--show', colorOf(s))
+  document.body.classList.remove('playing')
   const pos = positions[ep.id]
   els.nowResume.hidden = !(pos && pos.t > 30 && (!pos.d || pos.t / pos.d < 0.97))
-  if (!els.nowResume.hidden) els.nowResume.textContent = `Picks up where you left off, at ${fmtTime(pos.t)}`
+  if (!els.nowResume.hidden) els.nowResume.textContent = `Picks up where you left off · ${fmtTime(pos.t)}`
   mountPlayer(ep, s, autoplay)
   render()
 }
@@ -201,9 +206,10 @@ function watchPlayer(ep, autoplay) {
       }
       audio.addEventListener('play', () => {
         els.nowLabel.textContent = 'Now playing'
+        document.body.classList.add('playing')
         if (!heard.has(ep.id)) { heard.add(ep.id); saveHeard(); render() }
       })
-      audio.addEventListener('pause', () => { if (!audio.ended) els.nowLabel.textContent = 'Paused' })
+      audio.addEventListener('pause', () => { document.body.classList.remove('playing'); if (!audio.ended) els.nowLabel.textContent = 'Paused' })
       if (autoplay) {
         try {
           const r = p.play()

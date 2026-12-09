@@ -6,28 +6,32 @@
       "name": "Global DJ Broadcast",
       "host": "Markus Schulz",
       "blurb": "Weekly two-hour mix blending progressive house, trance and darker Afterdark sounds.",
-      "appleId": 460107093
+      "appleId": 460107093,
+      "color": "#f05a28"
     },
     {
       "id": "vonyc",
       "name": "VONYC Sessions",
       "host": "Paul van Dyk",
       "blurb": "Uplifting trance, progressive and energetic electronic music, every week.",
-      "appleId": 351975870
+      "appleId": 351975870,
+      "color": "#22b3b5"
     },
     {
       "id": "pure-trance",
       "name": "Pure Trance Radio",
       "host": "Solarstone",
       "blurb": "Melodic, hypnotic and classic-sounding progressive and uplifting trance.",
-      "search": "Pure Trance Radio Podcast with Solarstone"
+      "search": "Pure Trance Radio Podcast with Solarstone",
+      "color": "#f7b733"
     },
     {
       "id": "resonation",
       "name": "Resonation Radio",
       "host": "Ferry Corsten",
       "blurb": "Ferry Corsten's weekly hour of trance and progressive. Took over from Corsten's Countdown.",
-      "appleId": 361221823
+      "appleId": 361221823,
+      "color": "#b9a6f2"
     },
     {
       "id": "fsoe",
@@ -35,7 +39,8 @@
       "host": "Aly & Fila",
       "blurb": "High-energy, uplifting and vocal trance from Cairo. The podcast feed stopped in 2025; new episodes go to streaming services.",
       "link": "https://futuresoundofegypt.com/blogs/blog",
-      "linkLabel": "Episodes on futuresoundofegypt.com"
+      "linkLabel": "Episodes on futuresoundofegypt.com",
+      "color": "#f7b733"
     },
     {
       "id": "asot",
@@ -43,7 +48,8 @@
       "host": "Armin van Buuren",
       "blurb": "The biggest weekly trance radio show. Full episodes aren't published as a podcast.",
       "link": "https://www.astateoftrance.com/",
-      "linkLabel": "Listen on astateoftrance.com"
+      "linkLabel": "Listen on astateoftrance.com",
+      "color": "#22b3b5"
     },
     {
       "id": "abgt",
@@ -51,7 +57,8 @@
       "host": "Above & Beyond",
       "blurb": "Progressive trance, melodic house and Anjunabeats releases. New episodes go to SoundCloud.",
       "link": "https://soundcloud.com/aboveandbeyond",
-      "linkLabel": "Listen on SoundCloud"
+      "linkLabel": "Listen on SoundCloud",
+      "color": "#f05a28"
     }
   ]
 }

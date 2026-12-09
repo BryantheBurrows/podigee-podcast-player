@@ -1,0 +1,12 @@
+// Afterglow: misty grey with teal, orange and amber light. Passed into the default theme.
+@forward '../default/variables' with (
+  $default-padding: 14px,
+  $background-color: #22272b,
+  $default-color: #d9d4ca,
+  $light-grey: #ece8df,
+  $dark-grey: #8b9096,
+  $highlight1: #f7b733,
+  $highlight2: #f05a28,
+  $transcript-highlight: rgba(247, 183, 51, 0.35),
+  $transcript-search-highlight: rgba(34, 179, 181, 0.45)
+);

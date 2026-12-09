@@ -186,7 +186,7 @@ async function main() {
   let failures = 0
 
   for (const show of config.shows) {
-    const base = { id: show.id, name: show.name, host: show.host, blurb: show.blurb }
+    const base = { id: show.id, name: show.name, host: show.host, blurb: show.blurb, color: show.color }
     if (show.link && !show.appleId && !show.feed && !show.search) {
       out.shows.push({ ...base, kind: 'link', link: show.link, linkLabel: show.linkLabel || 'Listen' })
       continue
@@ -241,7 +241,7 @@ async function main() {
       failures++
       console.error(`✗ ${show.name}: ${error.message}`)
       // Keep the last good data so the player still works.
-      if (before) out.shows.push({ ...before, error: error.message })
+      if (before) out.shows.push({ ...before, ...base, kind: before.kind, error: error.message })
       else out.shows.push({ ...base, kind: 'feed', episodes: [], error: error.message })
     }
   }

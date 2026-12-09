@@ -5,58 +5,59 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trance Radio</title>
 <meta name="description" content="A personal player for weekly progressive house and trance radio shows, with new-episode alerts.">
-<meta name="theme-color" content="#0d0b1a">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230d0b1a'/%3E%3Cpath d='M6 22l6-12 4 8 3-5 7 9' fill='none' stroke='%2350e3f2' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#3b4248">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232c3236'/%3E%3Crect x='8' y='5' width='5' height='22' fill='%2322b3b5'/%3E%3Crect x='14' y='3' width='5' height='26' fill='%23f05a28'/%3E%3Crect x='20' y='8' width='5' height='18' fill='%23f7b733'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Manrope:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<div class="beams" aria-hidden="true"></div>
+<div class="sky" aria-hidden="true">
+  <div class="dots"></div>
+  <div class="bar b1"></div>
+  <div class="bar b2"></div>
+  <div class="bar b3"></div>
+  <div class="fog"></div>
+</div>
 
-<header class="top wrap">
-  <div class="brand">
-    <h1 id="title">Trance Radio</h1>
-    <p class="tag">Progressive house &amp; trance, every week</p>
-  </div>
-  <div class="status">
-    <span id="checked" class="muted"></span>
-    <button id="mark-all" class="ghost" type="button" hidden>Mark all as heard</button>
-  </div>
-</header>
-
-<main class="wrap">
-  <section class="stage" aria-label="Now playing">
-    <div class="now">
-      <p class="eyebrow" id="now-label">Loading the latest episodes…</p>
-      <h2 id="now-title"></h2>
-      <p id="now-meta" class="muted"></p>
-      <p id="now-resume" class="resume" hidden></p>
+<div class="wrap">
+  <header class="top">
+    <div class="brand" id="title">Trance Radio</div>
+    <div class="status">
+      <span id="checked"></span>
+      <button id="mark-all" class="pill" type="button" hidden>Mark all as heard</button>
     </div>
-    <div id="player-slot" class="player"></div>
-  </section>
+  </header>
 
-  <nav class="filters" aria-label="Shows">
-    <div id="chips" class="chips" role="group"></div>
-  </nav>
+  <main>
+    <section class="stage" aria-label="Now playing">
+      <p class="eyebrow" id="now-label">Loading the latest episodes…</p>
+      <h1 id="now-title"></h1>
+      <p id="now-meta" class="meta-line"></p>
+      <p id="now-resume" class="resume" hidden></p>
+      <div id="player-slot" class="player"></div>
+    </section>
 
-  <section aria-labelledby="list-heading">
-    <h2 id="list-heading" class="section-title">Latest episodes</h2>
-    <p id="empty" class="empty" hidden></p>
-    <ol id="episodes" class="episodes"></ol>
-    <button id="more" class="ghost more" type="button" hidden>Show more</button>
-  </section>
+    <nav class="filters" aria-label="Shows">
+      <div id="chips" class="chips" role="group"></div>
+    </nav>
 
-  <section aria-labelledby="also-heading" class="also">
-    <h2 id="also-heading" class="section-title">Also on air</h2>
-    <div id="links" class="links"></div>
-  </section>
-</main>
+    <section aria-labelledby="list-heading">
+      <h2 id="list-heading" class="section-title">Latest episodes</h2>
+      <p id="empty" class="empty" hidden></p>
+      <ol id="episodes" class="episodes"></ol>
+      <button id="more" class="pill more" type="button" hidden>Show more</button>
+    </section>
 
-<footer class="wrap foot">
-  <p class="muted">New episodes are checked every hour. Alerts go to your phone through the ntfy app. Audio streams straight from each show's own podcast host.</p>
-</footer>
+    <section aria-labelledby="also-heading" class="also">
+      <h2 id="also-heading" class="section-title">Also on air</h2>
+      <div id="links" class="links"></div>
+    </section>
+  </main>
+
+  <footer class="foot">New episodes checked every hour · alerts via ntfy · audio streams from each show's own host</footer>
+</div>
 
 <script src="app.js" type="module"></script>
 </body>
