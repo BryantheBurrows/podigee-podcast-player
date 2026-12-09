@@ -480,3 +480,9 @@ html.tv .type-switch { display: none; }
 .stage-view.immersive .sv-top:hover, .stage-view.immersive .sv-top:focus-within,
 .stage-view.immersive .sv-controls:hover, .stage-view.immersive .sv-controls:focus-within { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .sv-top, .sv-main, .sv-bottom, .sv-times, .sv-progress, .sv-ep, .sv-controls { transition: opacity .2s; } }
+
+.cast-help form.mr-name-step { display: block; margin: 4px 0 0; }
+.mr-name-step .ms-input { font-size: 17px; }
+
+.ms-hint { text-transform: none; letter-spacing: 0; font-weight: 500; color: rgba(247, 243, 234, .5); }
+.genre-chips .achip { min-height: 38px; }

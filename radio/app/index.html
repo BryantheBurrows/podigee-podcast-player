@@ -215,9 +215,16 @@
   </div>
 </dialog>
 <dialog class="cast-help mix-dialog" id="mix-ready-dlg" aria-labelledby="mr-title">
-  <h2 id="mr-title">Five tracks in — mix them?</h2>
-  <p class="ch-lead">We’ll order them into a smooth set and blend each one into the next.</p>
-  <div class="mm-actions mr-first" id="mr-first">
+  <h2 id="mr-title">Name your new mix</h2>
+  <p class="ch-lead" id="mr-lead">Five tracks in — give your set a name.</p>
+  <form id="mr-name-step" class="mr-name-step">
+    <label class="ms-label" for="mr-name">Mix name</label>
+    <input class="ms-input" id="mr-name" type="text" maxlength="60" required autocomplete="off">
+    <p class="ms-label" id="mr-genres-label">Pick your vibe <span class="ms-hint">— choose any</span></p>
+    <div class="mm-artists genre-chips" id="mr-genres" role="group" aria-labelledby="mr-genres-label"></div>
+    <div class="mm-actions"><button class="ch-ok" type="submit">Continue</button></div>
+  </form>
+  <div class="mm-actions mr-first" id="mr-first" hidden>
     <button class="setting" type="button" id="mr-go-more">Go for more tracks</button>
     <button class="ch-ok" type="button" id="mr-mix-now">Mix it now</button>
   </div>

@@ -1378,9 +1378,9 @@ $('sv-next-look').addEventListener('click', () => { if (!milkReady()) return; MI
 // A mix track is a slice of an episode: a timed track, an estimated slot from a
 // numbered tracklist (≈), or a 5-minute moment for shows with no tracklist.
 const MIX = { tracks: store.read('mix', []), saved: store.read('mixes', []), pref: store.read('mix-pref', []),
-  prompted: store.read('mix-prompted', false), feats: new Map(), pool: null, picks: new Set() }
+  prompted: store.read('mix-prompted', false), genres: store.read('mix-genres', []), feats: new Map(), pool: null, picks: new Set() }
 const XF = 6 // crossfade seconds
-function saveMix() { store.write('mix', MIX.tracks); store.write('mixes', MIX.saved); store.write('mix-pref', MIX.pref); store.write('mix-prompted', MIX.prompted) }
+function saveMix() { store.write('mix', MIX.tracks); store.write('mixes', MIX.saved); store.write('mix-pref', MIX.pref); store.write('mix-prompted', MIX.prompted); store.write('mix-genres', MIX.genres) }
 function splitArtists(str) {
   return String(str || '').split(/\s+(?:x|&|and|vs\.?|feat\.?|ft\.?|pres\.?|with)\s+|,\s*/i).map((a) => a.trim()).filter((a) => a.length > 1 && a.length < 40)
 }
@@ -1485,7 +1485,7 @@ function renderMix() {
   for (const id of ['mix-play', 'mix-save', 'mix-share', 'mix-clear', 'mix-more', 'mix-create']) if ($(id)) $(id).disabled = !n
   $('mixes-wrap').hidden = !MIX.saved.length
   $('mixes').innerHTML = MIX.saved.map((m, i) => `<li class="crate-item mix-saved">
-      <button class="go" type="button" data-mixload="${i}"><span class="ct">${esc(m.name)}</span><span class="cm">${m.tracks.length} tracks${m.artists.length ? ` · ${esc(m.artists.slice(0, 4).join(', '))}` : ''}${m.shared ? ' · shared with you' : ''}</span></button>
+      <button class="go" type="button" data-mixload="${i}"><span class="ct">${esc(m.name)}</span><span class="cm">${m.tracks.length} tracks${m.genres?.length ? ` · ${esc(genreNames(m.genres).join(', '))}` : ''}${m.artists.length ? ` · ${esc(m.artists.slice(0, 4).join(', '))}` : ''}${m.shared ? ' · shared with you' : ''}</span></button>
       <button class="del" type="button" data-mixshare="${i}">Share</button>
       <button class="del" type="button" data-mixrm="${i}" aria-label="Delete ${esc(m.name)}">Delete</button>
     </li>`).join('')
@@ -1609,6 +1609,7 @@ async function suggestions(limit = 8, perEp = 2) {
     const f = MIX.feats.get(t.id)
     if (f && avgE != null) s += 1.5 * Math.max(0, 1 - Math.abs(f.energy - avgE) * 3)
     if (f?.bpm && avgB) s += Math.max(0, 1 - Math.abs(f.bpm - avgB) / 6)
+    s += genreScore(t)
     if (t.approx) s -= 0.3
     return s + (hashNum(t.id) % 100) / 1000
   }
@@ -1676,8 +1677,8 @@ $('mix-save-dlg').addEventListener('close', () => {
 // ---------- Share: the whole mix travels in the link ----------
 function b64u(str) { return btoa(unescape(encodeURIComponent(str))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') }
 function unb64u(str) { return decodeURIComponent(escape(atob(str.replace(/-/g, '+').replace(/_/g, '/')))) }
-function mixUrl(name, artists, tracks) {
-  const data = { n: name, a: artists.slice(0, 10), t: tracks.slice(0, 40).map((t) => [hashNum(t.ep).toString(36), Math.round(t.start), Math.round(t.end), t.title.slice(0, 90), t.approx ? 1 : 0]) }
+function mixUrl(name, artists, tracks, genres = []) {
+  const data = { n: name, a: artists.slice(0, 10), g: genres.slice(0, 5), t: tracks.slice(0, 40).map((t) => [hashNum(t.ep).toString(36), Math.round(t.start), Math.round(t.end), t.title.slice(0, 90), t.approx ? 1 : 0]) }
   return `${location.origin}${location.pathname}?mix=${b64u(JSON.stringify(data))}`
 }
 async function shareMix(name, artists, tracks) {
@@ -1702,7 +1703,7 @@ function openSharedMix() {
     history.replaceState(null, '', location.pathname + location.hash)
     if (!tracks.length) { toast('That mix uses episodes that have left the feed.'); return }
     const name = String(d.n || 'Shared mix').slice(0, 60)
-    if (!MIX.saved.some((m) => m.name === name && m.tracks.length === tracks.length)) MIX.saved.unshift({ id: Date.now(), name, artists: (d.a || []).map(String), tracks, shared: true })
+    if (!MIX.saved.some((m) => m.name === name && m.tracks.length === tracks.length)) MIX.saved.unshift({ id: Date.now(), name, artists: (d.a || []).map(String), genres: (d.g || []).map(String), tracks, shared: true })
     saveMix(); renderMix()
     $('mix-section').scrollIntoView({ behavior: 'smooth', block: 'start' })
     toast(`“${name}” was shared with you — tap it to play`)
@@ -1748,11 +1749,61 @@ function mixProgress(inTrack) {
 }
 
 // ---------- At five tracks: mix now, or go for more ----------
+// EDM genres to steer the mix: words and labels that point to each, and a tempo range
+const GENRES = [
+  { id: 'progressive', name: 'Progressive House', bpm: [120, 128], kw: /progressive|anjunadeep|armada captivating|bedrock|sudbeat|colorize|enhanced progressive|outertone/i },
+  { id: 'trance', name: 'Trance', bpm: [130, 140], kw: /trance|armada|black hole|fsoe|future sound of egypt|vandit|statement|in trance we trust|coldharbour|flashover|blackhole/i },
+  { id: 'uplifting', name: 'Uplifting Trance', bpm: [136, 140], kw: /uplifting|statement!?|vii|subculture|amsterdam trance|fsoe uv|outburst|euphoric/i },
+  { id: 'melodic-techno', name: 'Melodic Techno', bpm: [120, 128], kw: /melodic|afterlife|innervisions|anjunadeep|siamese|crosstown|massano|anyma|argy|tale of us|colyn/i },
+  { id: 'techno', name: 'Techno', bpm: [128, 140], kw: /techno|drumcode|rabbit hole|terminal m|filth on acid|kne'deep|hypnotic|warehouse/i },
+  { id: 'deep-house', name: 'Deep House', bpm: [118, 124], kw: /deep|lane 8|this never happened|anjunadeep|dub mix|organic/i },
+  { id: 'tech-house', name: 'Tech House', bpm: [124, 128], kw: /tech house|toolroom|hot creations|catch & release|solid grooves/i },
+  { id: 'psytrance', name: 'Psytrance', bpm: [138, 148], kw: /psy|psytrance|iboga|tip records|nano records|goa/i },
+  { id: 'breaks', name: 'Breaks', bpm: [126, 136], kw: /breaks|breakbeat|nu skool|bass/i },
+  { id: 'chill', name: 'Chill / Ambient', bpm: [90, 118], kw: /chill|ambient|downtempo|balearic|intro edit|piano/i },
+]
+const genreScore = (t) => {
+  if (!MIX.genres?.length) return 0
+  const text = `${t.title} ${t.label} ${t.epTitle || ''}`
+  const f = MIX.feats.get(t.id)
+  let s = 0
+  for (const id of MIX.genres) {
+    const g = GENRES.find((x) => x.id === id); if (!g) continue
+    if (g.kw.test(text)) s += 2.5
+    if (f?.bpm && f.bpm >= g.bpm[0] && f.bpm <= g.bpm[1]) s += 0.6
+  }
+  return s
+}
+function renderGenreChips() {
+  $('mr-genres').innerHTML = GENRES.map((g) => `<button type="button" class="achip" aria-pressed="${MIX.genres.includes(g.id)}" data-genre="${g.id}">${esc(g.name)}</button>`).join('')
+}
+$('mr-genres').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-genre]'); if (!b) return
+  const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on))
+  MIX.genres = on ? [...new Set([...MIX.genres, b.dataset.genre])] : MIX.genres.filter((x) => x !== b.dataset.genre)
+  saveMix()
+})
+const genreNames = (ids) => (ids || []).map((id) => GENRES.find((g) => g.id === id)?.name).filter(Boolean)
 const MR = { by: 'time' }
 function openMixReady() {
-  $('mr-first').hidden = false; $('mr-more').hidden = true
+  MR.name = ''
+  $('mr-title').textContent = 'Name your new mix'
+  $('mr-lead').textContent = `${MIX.tracks.length} tracks in — give your set a name.`
+  $('mr-name').value = defaultMixName()
+  renderGenreChips()
+  $('mr-name-step').hidden = false; $('mr-first').hidden = true; $('mr-more').hidden = true
   $('mix-ready-dlg').showModal()
+  $('mr-name').select()
 }
+$('mr-name-step').addEventListener('submit', (e) => {
+  e.preventDefault()
+  MR.name = $('mr-name').value.trim() || defaultMixName()
+  $('mr-title').textContent = `“${MR.name}” — mix it now?`
+  const gn = genreNames(MIX.genres)
+  $('mr-lead').textContent = `${gn.length ? `Vibe: ${gn.join(', ')}. ` : ''}We’ll order the tracks into a smooth set and blend each one into the next — or keep building with more ${gn.length ? 'tracks in that vibe' : 'tracks like yours'}.`
+  $('mr-name-step').hidden = true; $('mr-first').hidden = false
+  $('mr-mix-now').focus()
+})
 function setMrBy(by) {
   MR.by = by
   $('mix-ready-dlg').querySelectorAll('[data-by]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.by === by)))
@@ -1764,6 +1815,7 @@ function setMrBy(by) {
 function mrOut() { const v = Number($('mr-range').value); $('mr-out').textContent = MR.by === 'time' ? `${v} min` : `${v} tracks` }
 $('mr-go-more').addEventListener('click', () => {
   $('mr-first').hidden = true; $('mr-more').hidden = false
+  $('mr-title').textContent = `Grow “${MR.name}”`
   artistChips($('mr-artists'), MIX.pref); setMrBy(MR.by)
 })
 $('mix-ready-dlg').querySelector('.seg-toggle').addEventListener('click', (e) => { const b = e.target.closest('[data-by]'); if (b) setMrBy(b.dataset.by) })
@@ -1774,11 +1826,11 @@ $('mr-artists').addEventListener('click', (e) => {
   MIX.pref = on ? [...new Set([...MIX.pref, b.dataset.artist])] : MIX.pref.filter((x) => x !== b.dataset.artist); saveMix()
 })
 $('mr-close').addEventListener('click', () => $('mix-ready-dlg').close())
-$('mr-mix-now').addEventListener('click', () => { $('mix-ready-dlg').close(); createMix() })
+$('mr-mix-now').addEventListener('click', () => { $('mix-ready-dlg').close(); createMix(null, MR.name) })
 $('mr-build').addEventListener('click', () => {
   const target = Number($('mr-range').value)
   $('mix-ready-dlg').close()
-  createMix({ by: MR.by, target })
+  createMix({ by: MR.by, target }, MR.name)
 })
 $('mix-more').insertAdjacentHTML('beforebegin', '<button class="setting" id="mix-create" type="button">Create the mix</button>')
 $('mix-create').addEventListener('click', () => (MIX.tracks.length >= 5 ? openMixReady() : createMix()))
@@ -1797,7 +1849,7 @@ function mkSet(pct, step) {
 }
 const pause = (ms) => new Promise((r) => setTimeout(r, ms))
 let mkCurrent = null
-async function createMix(grow) {
+async function createMix(grow, chosenName) {
   const dlg = $('mix-make-dlg')
   $('mk-done').hidden = true; $('mk-steps').hidden = false; $('mk-progress').hidden = false
   $('mk-title').textContent = grow ? 'Building your mix…' : 'Mixing your set…'
@@ -1822,8 +1874,8 @@ async function createMix(grow) {
   mkSet(62, 'order'); await autoOrder(); renderMix(); await pause(450)
   mkSet(78, 'fades'); await pause(450)
   mkSet(86, 'cover')
-  const name = (MIX.saved[0] && MIX.saved[0].fromCreate && MIX.saved[0].tracks.length === MIX.tracks.length ? MIX.saved[0].name : '') || defaultMixName()
-  mkCurrent = { id: Date.now(), name, artists: MIX.pref.slice(), tracks: MIX.tracks.slice(), fromCreate: true }
+  const name = chosenName || (MIX.saved[0] && MIX.saved[0].fromCreate && MIX.saved[0].tracks.length === MIX.tracks.length ? MIX.saved[0].name : '') || defaultMixName()
+  mkCurrent = { id: Date.now(), name, artists: MIX.pref.slice(), genres: MIX.genres.slice(), tracks: MIX.tracks.slice(), fromCreate: true }
   MIX.saved.unshift(mkCurrent); saveMix(); renderMix()
   await drawCover()
   mkSet(100); for (const li of $('mk-steps').children) li.className = 'done'
@@ -1860,6 +1912,7 @@ async function drawCover() {
   const glow = g.createRadialGradient(W / 2, H * 0.95, 10, W / 2, H * 0.95, 700); glow.addColorStop(0, 'rgba(247,183,51,.35)'); glow.addColorStop(1, 'rgba(247,183,51,0)')
   g.fillStyle = glow; g.fillRect(0, 0, W, H)
   g.fillStyle = '#f7b733'; g.font = '600 26px Sora, sans-serif'; g.fillText('AFTERGLOWING · MIX ME UP', 80, 120)
+  const gn = genreNames(mkCurrent.genres); if (gn.length) { g.fillStyle = '#f7f3ea'; g.font = '600 24px Sora, sans-serif'; g.fillText(gn.slice(0, 3).join('  ·  ').toUpperCase(), 80, 162) }
   // title, wrapped
   g.fillStyle = '#f7f3ea'; g.font = '600 82px Unbounded, sans-serif'
   const words = mkCurrent.name.split(/\s+/); const lines = []; let line = ''
@@ -1897,9 +1950,9 @@ $('mk-save-list').addEventListener('click', () => {
   download(new Blob([lines.join('\n') + '\n'], { type: 'audio/x-mpegurl' }), fileName('m3u'))
   toast('Playlist saved — open it in VLC to play the mix')
 })
-function mkShareText() { return `${mkCurrent.name} — ${mkCurrent.tracks.length} tracks of progressive house & trance, mixed on Afterglowing 🎧` }
+function mkShareText() { const g = genreNames(mkCurrent.genres); return `${mkCurrent.name} — ${mkCurrent.tracks.length} tracks of ${g.length ? g.join(' / ').toLowerCase() : 'progressive house & trance'}, mixed on Afterglowing 🎧` }
 function mkLinks() {
-  const url = mixUrl(mkCurrent.name, mkCurrent.artists, mkCurrent.tracks), text = mkShareText()
+  const url = mixUrl(mkCurrent.name, mkCurrent.artists, mkCurrent.tracks, mkCurrent.genres), text = mkShareText()
   const e = encodeURIComponent
   $('sh-wa').href = `https://wa.me/?text=${e(`${text} ${url}`)}`
   $('sh-x').href = `https://twitter.com/intent/tweet?text=${e(text)}&url=${e(url)}`
@@ -1908,7 +1961,7 @@ function mkLinks() {
   $('sh-rd').href = `https://www.reddit.com/submit?url=${e(url)}&title=${e(mkCurrent.name)}`
 }
 $('mk-share').addEventListener('click', async () => {
-  const url = mixUrl(mkCurrent.name, mkCurrent.artists, mkCurrent.tracks)
+  const url = mixUrl(mkCurrent.name, mkCurrent.artists, mkCurrent.tracks, mkCurrent.genres)
   const file = coverBlob ? new File([coverBlob], fileName('png'), { type: 'image/png' }) : null
   const data = { title: mkCurrent.name, text: `${mkShareText()} ${url}`, url }
   try {
@@ -1918,7 +1971,7 @@ $('mk-share').addEventListener('click', async () => {
   } catch (err) { if (err?.name !== 'AbortError') toast('Couldn’t open sharing — try Copy link') }
 })
 $('mk-copy').addEventListener('click', async () => {
-  const url = mixUrl(mkCurrent.name, mkCurrent.artists, mkCurrent.tracks)
+  const url = mixUrl(mkCurrent.name, mkCurrent.artists, mkCurrent.tracks, mkCurrent.genres)
   try { await navigator.clipboard.writeText(url); toast('Mix link copied') } catch { prompt('Copy this link:', url) }
 })
 let renameTimer = 0
