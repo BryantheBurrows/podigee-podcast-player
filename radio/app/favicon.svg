@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b1f22"/>
+      <stop offset="1" stop-color="#3b4248"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="1" r="0.75">
+      <stop offset="0" stop-color="#f7b733" stop-opacity=".55"/>
+      <stop offset=".45" stop-color="#f05a28" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#f05a28" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2fc4c6"/><stop offset="1" stop-color="#22b3b5" stop-opacity=".15"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f7b733"/><stop offset="1" stop-color="#f7b733" stop-opacity=".15"/>
+    </linearGradient>
+    <linearGradient id="orange" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f05a28"/><stop offset="1" stop-color="#f05a28" stop-opacity=".15"/>
+    </linearGradient>
+    <linearGradient id="lilac" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b9a6f2"/><stop offset="1" stop-color="#b9a6f2" stop-opacity=".15"/>
+    </linearGradient>
+    <clipPath id="r"><rect width="64" height="64" rx="15"/></clipPath>
+  </defs>
+  <g clip-path="url(#r)">
+    <rect width="64" height="64" fill="url(#bg)"/>
+    <rect x="10" y="0" width="9" height="46" fill="url(#teal)"/>
+    <rect x="22" y="0" width="9" height="38" fill="url(#gold)"/>
+    <rect x="34" y="0" width="9" height="52" fill="url(#lilac)"/>
+    <rect x="46" y="0" width="9" height="42" fill="url(#orange)"/>
+    <rect width="64" height="64" fill="url(#glow)"/>
+    <circle cx="32" cy="64" r="15" fill="none" stroke="#f6f1e8" stroke-opacity=".55" stroke-width="2.5"/>
+  </g>
+</svg>
