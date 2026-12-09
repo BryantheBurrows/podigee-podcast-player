@@ -1484,6 +1484,7 @@ function renderMix() {
   for (const id of ['mix-play', 'mix-save', 'mix-share', 'mix-clear', 'mix-more', 'mix-create']) if ($(id)) $(id).disabled = !n
   $('mixes-wrap').hidden = !MIX.saved.length
   $('aha-btn').hidden = !MIX.saved.length
+  renderFab()
   $('mixes').innerHTML = MIX.saved.map((m, i) => `<li class="crate-item mix-saved">
       <button class="go" type="button" data-mixload="${i}"><span class="ct">${esc(m.name)}</span><span class="cm">${m.tracks.length} tracks${m.genres?.length ? ` · ${esc(genreNames(m.genres).join(', '))}` : ''}${m.artists.length ? ` · ${esc(m.artists.slice(0, 4).join(', '))}` : ''}${m.shared ? ' · shared with you' : ''}</span></button>
       <button class="del" type="button" data-mixshare="${i}">Share</button>
@@ -1559,6 +1560,7 @@ function mixTick(e) {
 function mixNext() { if (MP.i + 1 < MP.list.length) mixPlay(MP.i + 1, MP.list); else mixStop() }
 function mixStop() { MP.decks.forEach((a) => { a.pause(); a.volume = 1 }); MP.playing = false; MP.paused = false; MP.fading = false; renderMixBar(); renderMix() }
 function renderMixBar() {
+  renderFab()
   $('mix-bar').hidden = !MP.playing
   if (!MP.playing) return
   buildMixSegments()
@@ -2093,3 +2095,28 @@ async function showMixSheet(m) {
   await drawCover()
 }
 $('aha-btn').addEventListener('click', () => { $('aha-btn').classList.remove('fresh'); showMixSheet(MIX.saved[0]) })
+
+// ---------- Play my mix: one tap turns the Mix Me Up tracks into a playing set ----------
+function renderFab() {
+  const fab = $('mix-fab'); if (!fab) return
+  const n = MIX.tracks.length
+  fab.hidden = !(MP.playing || n >= 2)
+  fab.classList.toggle('playing', MP.playing && !MP.paused)
+  if (MP.playing) {
+    $('fab-label').textContent = MP.paused ? 'Resume mix' : 'Pause mix'
+    $('fab-sub').textContent = `Track ${MP.i + 1} of ${MP.list.length}`
+  } else {
+    const mins = Math.round(MIX.tracks.reduce((a, t) => a + Math.max(0, t.end - t.start - XF), 0) / 60)
+    $('fab-label').textContent = 'Play my mix'
+    $('fab-sub').textContent = `${n} tracks · ${mins} min`
+  }
+  fab.setAttribute('aria-label', MP.playing ? `${$('fab-label').textContent}, ${$('fab-sub').textContent}` : `Play my mix: ${n} tracks, blended`)
+}
+$('mix-fab').addEventListener('click', async () => {
+  if (MP.playing) { $('mb-toggle').click(); return }
+  if (MIX.tracks.length < 2) return
+  $('fab-label').textContent = 'Mixing…'
+  await autoOrder(); renderMix()
+  mixPlay(0, MIX.tracks)
+  toast(`Mixing ${MIX.tracks.length} tracks — warm-up → peak → cool-down`)
+})

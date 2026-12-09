@@ -510,3 +510,21 @@ html.tv .type-switch { display: none; }
   .status .pill { padding: 0 12px; font-size: 13px; gap: 6px; }
   .status .pill svg { width: 16px; height: 16px; }
 }
+
+/* Floating Play my mix button */
+.mix-fab { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); z-index: 40; display: inline-flex; align-items: center; gap: 12px;
+  min-height: 60px; padding: 8px 20px 8px 8px; border-radius: 30px; border: 1px solid color-mix(in srgb, var(--show) 60%, transparent);
+  background: rgba(22, 25, 28, .88); backdrop-filter: blur(14px); color: var(--ink); box-shadow: 0 14px 40px -12px #000, 0 0 0 1px rgba(255, 255, 255, .04);
+  transition: transform .15s, box-shadow .3s; }
+.mix-fab:hover { transform: translateY(-2px); }
+.mix-fab:active { transform: scale(.97); }
+.fab-icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg, var(--show), var(--amber)); color: #1b1f22; }
+.fab-icon svg { width: 20px; height: 20px; }
+.mix-fab .i-pause { display: none; } .mix-fab.playing .i-play { display: none; } .mix-fab.playing .i-pause { display: block; }
+.mix-fab.playing .fab-icon { animation: fab-pulse 1.8s ease-in-out infinite; }
+@keyframes fab-pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--show) 30%, transparent); } }
+.fab-text { display: grid; text-align: left; line-height: 1.2; }
+.fab-label { font-weight: 700; font-size: 15px; }
+.fab-sub { font: 500 11.5px/1.3 var(--f-data); color: var(--soft); letter-spacing: .04em; }
+.toast { bottom: 96px; }
+html.tv .mix-fab { right: 40px; bottom: 40px; }
