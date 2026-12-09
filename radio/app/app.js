@@ -927,3 +927,35 @@ window.addEventListener('hashchange', () => {
 })
 
 load()
+
+// ---------- Type preview: ?type=lineup | wide | cdj (sticks until you pick Original) ----------
+const TYPE_FONTS = {
+  lineup: 'family=Big+Shoulders+Display:wght@700;800&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700',
+  wide: 'family=Unbounded:wght@500;600;700&family=Sora:wght@400;500;600;700',
+  cdj: 'family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700',
+}
+const TYPE_NAMES = { '': 'Original', lineup: 'Lineup', wide: 'Wide', cdj: 'CDJ' }
+function setType(t) {
+  if (!(t in TYPE_NAMES)) t = ''
+  if (t && TYPE_FONTS[t] && !document.getElementById(`font-${t}`)) {
+    const l = document.createElement('link')
+    l.id = `font-${t}`; l.rel = 'stylesheet'
+    l.href = `https://fonts.googleapis.com/css2?${TYPE_FONTS[t]}&display=swap`
+    document.head.appendChild(l)
+  }
+  if (t) document.documentElement.dataset.type = t; else delete document.documentElement.dataset.type
+  store.write('type', t)
+  document.querySelectorAll('.type-switch button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.t === t)))
+}
+{
+  const q = new URLSearchParams(location.search).get('type')
+  const t = q != null ? q : store.read('type', '')
+  setType(t)
+  if (q != null) {
+    const bar = document.createElement('div')
+    bar.className = 'type-switch'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Try a typeface')
+    bar.innerHTML = Object.entries(TYPE_NAMES).map(([k, v]) => `<button type="button" data-t="${k}" aria-pressed="${k === document.documentElement.dataset.type || (!k && !document.documentElement.dataset.type)}">${v}</button>`).join('')
+    bar.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setType(b.dataset.t) })
+    document.body.appendChild(bar)
+  }
+}
