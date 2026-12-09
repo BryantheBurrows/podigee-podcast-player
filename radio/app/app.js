@@ -1,4 +1,4 @@
-// Afterglow Radio — the player page.
+// Afterglow Vibing — the player page.
 // Reads data/episodes.json (written every hour by scripts/update-feeds.mjs),
 // lists the episodes and plays them in the Podigee player.
 
@@ -101,7 +101,7 @@ function render() {
   els.chips.innerHTML = chip('all', 'All shows', totalNew) +
     feedShows.map((s) => chip(s.id, s.name, episodes.filter((e) => e.show === s.id && isNew(e)).length, colorOf(s))).join('')
   els.markAll.hidden = totalNew === 0
-  document.title = `${totalNew ? `(${totalNew}) ` : ''}${data.title || 'Afterglow Radio'}`
+  document.title = `${totalNew ? `(${totalNew}) ` : ''}${data.title || 'Afterglow Vibing'}`
 
   // Episodes
   const list = episodes.filter((e) => filter === 'all' || e.show === filter)
@@ -929,13 +929,12 @@ window.addEventListener('hashchange', () => {
 
 load()
 
-// ---------- Type preview: ?type=lineup | wide | cdj (sticks until you pick Original) ----------
+// ---------- Type preview: ?type=lineup | cdj, to compare against the house style ----------
 const TYPE_FONTS = {
   lineup: 'family=Big+Shoulders+Display:wght@700;800&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700',
-  wide: 'family=Unbounded:wght@500;600;700&family=Sora:wght@400;500;600;700',
   cdj: 'family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700',
 }
-const TYPE_NAMES = { '': 'Original', lineup: 'Lineup', wide: 'Wide', cdj: 'CDJ' }
+const TYPE_NAMES = { '': 'Wide', lineup: 'Lineup', cdj: 'CDJ' }
 function setType(t) {
   if (!(t in TYPE_NAMES)) t = ''
   if (t && TYPE_FONTS[t] && !document.getElementById(`font-${t}`)) {
@@ -945,12 +944,12 @@ function setType(t) {
     document.head.appendChild(l)
   }
   if (t) document.documentElement.dataset.type = t; else delete document.documentElement.dataset.type
-  store.write('type', t)
   document.querySelectorAll('.type-switch button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.t === t)))
 }
 {
   const q = new URLSearchParams(location.search).get('type')
-  const t = q != null ? q : store.read('type', '')
+  // Wide is the house style now; other presets only show while previewing with ?type=
+  const t = q != null && q !== 'wide' ? q : ''
   setType(t)
   if (q != null) {
     const bar = document.createElement('div')

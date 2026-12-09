@@ -1,7 +1,7 @@
 /* Afterglow
    Misty grey dusk; three translucent bars of light (teal, orange, amber) rise behind
    whatever is playing and take on that show's colour; a faint mirror-ball dot field.
-   Type: Syne (display) + Manrope (text). */
+   Type: Unbounded (headlines) + Sora (text and labels). */
 :root {
   color-scheme: dark;
   --fog-top: #59626a;
@@ -18,11 +18,12 @@
   --show: var(--orange); /* colour of the show that's playing */
   --radius: 16px;
   /* Typography: headline, body, and the numbers/labels voice */
-  --f-display: Syne, Manrope, sans-serif;
-  --f-body: Manrope, system-ui, sans-serif;
-  --f-data: var(--f-body);
-  --d-weight: 800; --d-case: none; --d-track: 0; --d-leading: 1.04; --d-scale: 1;
-  --data-case: none; --data-track: .04em;
+  /* Afterhours Wide: Unbounded headlines, Sora for everything else */
+  --f-display: Unbounded, system-ui, sans-serif;
+  --f-body: Sora, system-ui, sans-serif;
+  --f-data: Sora, system-ui, sans-serif;
+  --d-weight: 600; --d-case: none; --d-track: -.02em; --d-leading: 1.06; --d-scale: .84;
+  --data-case: uppercase; --data-track: .14em;
 }
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
