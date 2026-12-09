@@ -80,8 +80,16 @@
           <button class="mini" id="tl-toggle" type="button" aria-expanded="false" aria-controls="tracklist" hidden>Tracklist</button>
           <a class="mini" id="ep-link" href="#" target="_blank" rel="noopener" hidden>Episode page ↗</a>
           <button class="mini switch" id="viz" type="button" role="switch" aria-checked="true"><span class="knobs" aria-hidden="true"></span>Beat visuals</button>
+          <button class="mini" id="save-id" type="button">Save the ID</button>
+          <button class="mini" id="open-stage" type="button">Stage view</button>
+          <button class="mini cast-btn" type="button" hidden>Cast</button>
         </div>
         <ol class="tracklist" id="tracklist" hidden></ol>
+        <div class="countdown" id="countdown" role="status" hidden>
+          <span>Stage view in <b id="count-n">3</b></span>
+          <button class="mini" id="count-go" type="button">Go now</button>
+          <button class="mini" id="count-cancel" type="button">Not now</button>
+        </div>
       </div>
       <div id="player-slot" class="engine" aria-hidden="true"></div>
     </section>
@@ -97,6 +105,12 @@
       <button id="more" class="pill more" type="button" hidden>Show more</button>
     </section>
 
+    <section aria-labelledby="crate-heading" class="crate" id="crate-section" hidden>
+      <h2 id="crate-heading" class="section-title">Your Crate</h2>
+      <p class="crate-sub">IDs you saved for later. Tap one to drop back in at that moment.</p>
+      <ol class="crate-list" id="crate"></ol>
+    </section>
+
     <section aria-labelledby="also-heading" class="also">
       <h2 id="also-heading" class="section-title">Also on air</h2>
       <div id="links" class="links"></div>
@@ -105,6 +119,44 @@
 
   <footer class="foot">New episodes checked every hour · alerts via ntfy · audio streams from each show's own host</footer>
 </div>
+
+<div class="stage-view" id="stage" role="dialog" aria-modal="true" aria-labelledby="sv-title" hidden>
+  <div class="sv-light" aria-hidden="true">
+    <div class="sv-dots"></div>
+    <div class="sv-bar s1"></div><div class="sv-bar s2"></div><div class="sv-bar s3"></div><div class="sv-bar s4"></div><div class="sv-bar s5"></div>
+    <div class="sv-ring"></div>
+    <div class="sv-flash"></div>
+  </div>
+  <div class="sv-top">
+    <button class="sv-btn" id="sv-exit" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Back to episodes
+    </button>
+    <div class="sv-top-right">
+      <span class="sv-onair" id="sv-onair" hidden>On the TV</span>
+      <button class="sv-btn cast-btn" type="button" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18a3 3 0 0 1 3 3M3 14a7 7 0 0 1 7 7M3 10a11 11 0 0 1 11 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 7V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span class="cast-label">Cast to TV</span>
+      </button>
+    </div>
+  </div>
+  <div class="sv-main">
+    <p class="sv-show" id="sv-show"></p>
+    <h2 class="sv-track" id="sv-title"></h2>
+    <p class="sv-ep" id="sv-ep"></p>
+  </div>
+  <div class="sv-bottom">
+    <div class="sv-progress" aria-hidden="true"><i id="sv-fill"></i></div>
+    <div class="sv-times"><span id="sv-el">0:00</span><span id="sv-seg"></span><span id="sv-rem"></span></div>
+    <div class="sv-controls">
+      <button class="sv-c" id="sv-prev" type="button" aria-label="Previous track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M19 5.5v13L9 12z" fill="currentColor"/></svg></button>
+      <button class="sv-c big" id="sv-toggle" type="button" aria-label="Pause"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg><svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></button>
+      <button class="sv-c" id="sv-next" type="button" aria-label="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M5 5.5v13L15 12z" fill="currentColor"/></svg></button>
+      <button class="sv-btn sv-save" id="sv-save" type="button">Save the ID</button>
+    </div>
+  </div>
+</div>
+<p class="toast" id="toast" role="status" hidden></p>
 
 <script src="app.js" type="module"></script>
 </body>

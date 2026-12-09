@@ -82,11 +82,13 @@ async function load() {
   if (data.updatedAt) els.checked.textContent = `Checked ${fmtDate(data.updatedAt).toLowerCase() === 'today' ? `at ${new Date(data.updatedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : fmtDate(data.updatedAt)}`
   renderLinks()
   render()
+  renderCrate()
 
   const fromHash = decodeURIComponent((location.hash.match(/play=([^&]+)/) || [])[1] || '')
   const target = episodes.find((e) => e.id === fromHash)
   const resumeId = store.read('current', null)
   select(target || episodes.find((e) => e.id === resumeId) || episodes[0], { fromAlert: !!target })
+  if (isReceiver) openStage()
 }
 
 // ---------- Rendering ----------
@@ -157,9 +159,13 @@ function select(ep, { autoplay = false, fromAlert = false } = {}) {
   const pos = positions[ep.id]
   els.nowResume.hidden = !(pos && pos.t > 30 && (!pos.d || pos.t / pos.d < 0.97))
   if (!els.nowResume.hidden) els.nowResume.textContent = `Picks up where you left off · ${fmtTime(pos.t)}`
-  mountPlayer(ep, s, autoplay)
+  const remote = cast.active && !isReceiver
+  mountPlayer(ep, s, autoplay && !remote)
   setDeckEpisode(ep)
   loadBeats(ep).then(vizKick)
+  if (remote) castSend({ type: 'load', id: ep.id, t: resumeAt(ep.id), play: true })
+  if (autoplay && !isReceiver) startCountdown()
+  if (SV.stage && !SV.stage.hidden) updateStageEpisode()
   render()
 }
 
@@ -299,6 +305,7 @@ function duration() {
 }
 function position() {
   if (dragT != null) return dragT
+  if (cast.active) return cast.t
   const app = podigeeApp()
   if (!app) return resumeAt(current?.id) || 0
   const p = app.player
@@ -370,13 +377,15 @@ function updateDeck() {
   D.next.disabled = !(segs.items[i + 1] && segs.items[i + 1].start < (d || Infinity))
   D.prev.disabled = !(i > 0 || t > 3)
   D.tracklist.querySelectorAll('button').forEach((b) => b.classList.toggle('on', Number(b.dataset.i) === i))
+  updateStage(t, d, i, seg)
 }
 
 function seek(t) {
-  const app = podigeeApp()
-  if (!app) return
   const d = duration()
   t = Math.max(0, d ? Math.min(t, d - 1) : t)
+  if (cast.active) { castSend({ type: 'seek', t }); cast.t = t; updateDeck(); return }
+  const app = podigeeApp()
+  if (!app) return
   app.player.setCurrentTime(t || 0.001)
   updateDeck()
 }
@@ -384,10 +393,12 @@ function seek(t) {
 function setDeckState() {
   const app = podigeeApp()
   const a = app && app.player.media
-  const playing = !!a && !a.paused
+  const playing = cast.active ? cast.playing : !!a && !a.paused
   D.deck.classList.toggle('is-playing', playing)
-  D.deck.classList.toggle('is-loading', playing && a.readyState < 3)
+  D.deck.classList.toggle('is-loading', !cast.active && playing && a.readyState < 3)
   D.toggle.setAttribute('aria-label', playing ? 'Pause' : 'Play')
+  SV.stage.classList.toggle('is-playing', playing)
+  SV.toggle.setAttribute('aria-label', playing ? 'Pause' : 'Play')
 }
 
 let deckAudio = null
@@ -401,12 +412,14 @@ function attachDeck(audio) {
   setDeckState(); renderMarks(); updateDeck()
 }
 
-D.toggle.addEventListener('click', () => {
+D.toggle.addEventListener('click', () => togglePlay())
+function togglePlay() {
+  if (cast.active) { castSend({ type: 'toggle' }); cast.playing = !cast.playing; setDeckState(); return }
   const app = podigeeApp()
   if (!app) return
   if (app.player.media.paused) app.player.play(); else app.player.pause()
   setDeckState()
-})
+}
 D.back.addEventListener('click', () => seek(position() - 15))
 D.fwd.addEventListener('click', () => seek(position() + 30))
 D.prev.addEventListener('click', () => {
@@ -490,7 +503,7 @@ let vizOn = store.read('visuals', !reduceMotion)
 const beatCache = new Map()
 let beatMap = null, beatFor = null, vizRaf = 0
 let env = { k: 0, h: 0, f: 0 }
-const sky = document.querySelector('.sky')
+const sky = document.documentElement // beat variables live on the root so the sky and the stage view share them
 const D_viz = $('viz')
 
 function hashNum(str) { let h = 2166136261; for (const c of String(str)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0 }
@@ -549,6 +562,7 @@ function vizKick() {
   const playing = app && !app.player.media.paused
   const active = vizOn && playing && !!beatMap && !document.hidden
   document.body.classList.toggle('beat', active)
+  SV.stage.classList.toggle('live', active)
   if (active && !vizRaf) vizRaf = requestAnimationFrame(vizFrame)
   if (!active) { if (vizRaf) cancelAnimationFrame(vizRaf); vizRaf = 0; setVizIdle() }
   // without a beat map (or with visuals off) fall back to the gentle breathing / stillness
@@ -564,6 +578,232 @@ function setViz(on) {
 D_viz.addEventListener('click', () => setViz(!vizOn))
 document.addEventListener('visibilitychange', vizKick)
 D_viz.setAttribute('aria-checked', String(vizOn))
+
+
+// ---------- Stage view (full screen, made for TVs) ----------
+const SV = {
+  stage: $('stage'), exit: $('sv-exit'), show: $('sv-show'), title: $('sv-title'), ep: $('sv-ep'), fill: $('sv-fill'),
+  el: $('sv-el'), rem: $('sv-rem'), seg: $('sv-seg'), prev: $('sv-prev'), toggle: $('sv-toggle'), next: $('sv-next'), save: $('sv-save'), onair: $('sv-onair'),
+}
+const isReceiver = !!(navigator.presentation && navigator.presentation.receiver) || new URLSearchParams(location.search).has('cast')
+let countdownTimer = 0, idleTimer = 0, lastFocus = null
+
+function startCountdown() {
+  stopCountdown()
+  if (!vizOn || !SV.stage.hidden) return
+  let n = 3
+  $('count-n').textContent = String(n)
+  $('countdown').hidden = false
+  countdownTimer = setInterval(() => {
+    n -= 1
+    if (n <= 0) { stopCountdown(); openStage() } else $('count-n').textContent = String(n)
+  }, 1000)
+}
+function stopCountdown() { clearInterval(countdownTimer); countdownTimer = 0; $('countdown').hidden = true }
+$('count-go').addEventListener('click', () => { stopCountdown(); openStage() })
+$('count-cancel').addEventListener('click', stopCountdown)
+$('open-stage').addEventListener('click', () => { stopCountdown(); openStage() })
+
+function openStage() {
+  if (!current) return
+  lastFocus = document.activeElement
+  SV.stage.hidden = false
+  document.documentElement.style.overflow = 'hidden'
+  SV.exit.hidden = isReceiver
+  updateStageEpisode()
+  updateDeck(); setDeckState(); vizKick()
+  wakeStage()
+  ;(isReceiver ? SV.toggle : SV.exit).focus({ preventScroll: true })
+}
+function closeStage() {
+  SV.stage.hidden = true
+  document.documentElement.style.overflow = ''
+  $('list-heading').scrollIntoView({ block: 'start' })
+  ;(lastFocus && document.contains(lastFocus) ? lastFocus : $('open-stage')).focus({ preventScroll: true })
+}
+function updateStageEpisode() {
+  const s = showsById.get(current?.show)
+  SV.show.textContent = [s?.name, s?.host].filter(Boolean).join(' · ')
+  SV.ep.textContent = current?.title || ''
+}
+function updateStage(t, d, i, seg) {
+  if (SV.stage.hidden) return
+  SV.fill.style.width = `${d ? Math.min(100, (t / d) * 100) : 0}%`
+  SV.el.textContent = fmtTime(t)
+  SV.rem.textContent = d ? `−${fmtTime(Math.max(0, d - t))}` : ''
+  SV.seg.textContent = D.segLabel.textContent
+  const title = segs.kind === 'track' && seg ? seg.title : current?.title || ''
+  if (SV.title.textContent !== title) SV.title.textContent = title
+  SV.ep.hidden = !(segs.kind === 'track' && seg)
+  SV.prev.disabled = D.prev.disabled || segs.kind === 'none'
+  SV.next.disabled = D.next.disabled || segs.kind === 'none'
+  const saved = isSaved(current, t)
+  SV.save.classList.toggle('saved', saved)
+  SV.save.textContent = saved ? 'ID saved' : 'Save the ID'
+}
+function wakeStage() {
+  SV.stage.classList.remove('idle')
+  clearTimeout(idleTimer)
+  idleTimer = setTimeout(() => SV.stage.classList.add('idle'), 3000)
+}
+SV.exit.addEventListener('click', closeStage)
+SV.toggle.addEventListener('click', () => togglePlay())
+SV.prev.addEventListener('click', () => D.prev.click())
+SV.next.addEventListener('click', () => D.next.click())
+SV.save.addEventListener('click', saveId)
+SV.stage.addEventListener('pointermove', wakeStage)
+SV.stage.addEventListener('keydown', (e) => {
+  wakeStage()
+  if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'GoBack') { if (!isReceiver) { e.preventDefault(); closeStage() } return }
+  if (e.target.closest('button')) { if (e.key === 'MediaPlayPause') { e.preventDefault(); togglePlay() } return }
+  if (e.key === ' ' || e.key === 'Enter' || e.key === 'MediaPlayPause') { e.preventDefault(); togglePlay() }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); seek(position() - 15) }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); seek(position() + 30) }
+  else if (e.key === 'MediaTrackNext') D.next.click()
+  else if (e.key === 'MediaTrackPrevious') D.prev.click()
+})
+
+// ---------- Your Crate: IDs saved for later ----------
+let crate = store.read('crate', [])
+const saveCrate = () => store.write('crate', crate.slice(0, 300))
+function idAt(ep, t) {
+  const i = segIndex(t)
+  const seg = segs.kind === 'track' ? segs.items[i] : null
+  return seg ? { key: `${ep.id}@${seg.start}`, track: seg.title, t: seg.start, known: true } : { key: `${ep.id}@${Math.round(t / 30) * 30}`, track: `ID at ${fmtTime(t)}`, t: Math.round(t), known: false }
+}
+function isSaved(ep, t) { return !!ep && crate.some((c) => c.key === idAt(ep, t).key) }
+function saveId() {
+  if (!current) return
+  const t = position()
+  const id = idAt(current, t)
+  if (crate.some((c) => c.key === id.key)) { toast('Already in your Crate'); return }
+  const s = showsById.get(current.show)
+  crate.unshift({ ...id, ep: current.id, epTitle: current.title, show: s?.name || '', savedAt: Date.now() })
+  saveCrate(); renderCrate(); updateDeck()
+  toast(id.known ? `Saved the ID: ${id.track}` : `Saved the ID at ${fmtTime(t)}. This show doesn't list track times, so it's saved by time.`)
+}
+$('save-id').addEventListener('click', saveId)
+function renderCrate() {
+  $('crate-section').hidden = crate.length === 0
+  $('crate').innerHTML = crate.map((c, n) => {
+    const there = episodes.some((e) => e.id === c.ep)
+    const search = c.known ? `<a href="https://open.spotify.com/search/${encodeURIComponent(c.track.replace(/\[[^\]]*\]/g, '').trim())}" target="_blank" rel="noopener">Find it ↗</a>` : '<span></span>'
+    return `<li class="crate-item">
+      <button class="go" type="button" data-crate="${n}" ${there ? '' : 'disabled'}><span class="ct">${esc(c.track)}</span><span class="cm">${esc(c.show)} · ${esc(c.epTitle)} · ${esc(fmtTime(c.t))}${there ? '' : ' · no longer in the feed'}</span></button>
+      ${search}
+      <button class="del" type="button" data-del="${n}" aria-label="Remove ${esc(c.track)} from your Crate">Remove</button>
+    </li>`
+  }).join('')
+}
+$('crate').addEventListener('click', (e) => {
+  const del = e.target.closest('[data-del]')
+  if (del) { crate.splice(Number(del.dataset.del), 1); saveCrate(); renderCrate(); updateDeck(); return }
+  const go = e.target.closest('[data-crate]')
+  if (!go) return
+  const c = crate[Number(go.dataset.crate)]
+  const ep = episodes.find((x) => x.id === c.ep)
+  if (!ep) return
+  positions[ep.id] = { t: Math.max(31, c.t), d: ep.duration || 0 }
+  if (c.t <= 31) positions[ep.id].t = 0
+  savePositions()
+  select(ep, { autoplay: true })
+})
+
+let toastTimer = 0
+function toast(msg) {
+  const el = $('toast')
+  el.textContent = msg; el.hidden = false
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true }, 3200)
+}
+
+// ---------- Cast to a TV ----------
+// Chrome (desktop and Android) can open this page on a Chromecast or Cast-enabled
+// TV through the Presentation API: the TV plays the episode and shows the stage
+// view, and this device becomes the remote. Safari gets AirPlay for the audio.
+const cast = { active: false, conn: null, t: 0, playing: false, req: null }
+const castButtons = [...document.querySelectorAll('.cast-btn')]
+const receiverUrl = `${location.origin}${location.pathname}?cast=1`
+function castSend(msg) { try { cast.conn && cast.conn.state === 'connected' && cast.conn.send(JSON.stringify(msg)) } catch { /* connection dropped */ } }
+function setCastUi() {
+  for (const b of castButtons) {
+    b.hidden = isReceiver
+    const label = cast.active ? 'Stop casting' : 'Cast to TV'
+    const span = b.querySelector('.cast-label')
+    if (span) span.textContent = label; else b.textContent = label
+    b.setAttribute('aria-pressed', String(cast.active))
+  }
+  SV.onair.hidden = !cast.active
+}
+function attachConnection(conn) {
+  cast.conn = conn
+  const onConnect = () => {
+    cast.active = true; setCastUi()
+    const app = podigeeApp()
+    if (app) app.player.pause()
+    if (current) castSend({ type: 'load', id: current.id, t: position(), play: true })
+    cast.playing = true; setDeckState()
+    toast('Playing on the TV. This screen is now the remote.')
+  }
+  conn.addEventListener('connect', onConnect)
+  if (conn.state === 'connected') onConnect()
+  conn.addEventListener('message', (e) => {
+    let m; try { m = JSON.parse(e.data) } catch { return }
+    if (m.type === 'status') { cast.t = m.t; cast.playing = m.playing; updateDeck(); setDeckState() }
+  })
+  const end = () => { cast.active = false; cast.conn = null; setCastUi(); setDeckState(); updateDeck() }
+  conn.addEventListener('close', end); conn.addEventListener('terminate', end)
+}
+async function castClick() {
+  if (cast.active) { try { cast.conn.terminate() } catch { /* already gone */ } return }
+  if ('PresentationRequest' in window) {
+    try {
+      cast.req = cast.req || new PresentationRequest([receiverUrl])
+      attachConnection(await cast.req.start())
+    } catch (error) {
+      if (error && error.name === 'NotFoundError') toast('No Cast device found. Check the TV or Chromecast is on the same Wi-Fi.')
+      else if (error && error.name !== 'AbortError') toast("Couldn't start casting. Try your browser's Cast or screen mirroring option.")
+    }
+    return
+  }
+  const app = podigeeApp()
+  const audio = app && app.player.media
+  if (audio && typeof audio.webkitShowPlaybackTargetPicker === 'function') { audio.webkitShowPlaybackTargetPicker(); return }
+  toast('This browser can’t cast. Use Chrome, or AirPlay / screen mirroring from your phone to show the stage view on a TV.')
+}
+castButtons.forEach((b) => b.addEventListener('click', castClick))
+setCastUi()
+if ('PresentationRequest' in window && !isReceiver) {
+  try { navigator.presentation.defaultRequest = new PresentationRequest([receiverUrl]) } catch { /* not supported */ }
+}
+
+// Running on the TV: wait for the remote, play what it says, report back.
+if (isReceiver) {
+  document.body.classList.add('receiver')
+  const handle = (conn) => {
+    conn.addEventListener('message', (e) => {
+      let m; try { m = JSON.parse(e.data) } catch { return }
+      const app = podigeeApp()
+      if (m.type === 'load') {
+        const ep = episodes.find((x) => x.id === m.id)
+        if (!ep) return
+        positions[ep.id] = { t: m.t || 0, d: ep.duration || 0 }
+        select(ep, { autoplay: !!m.play })
+        openStage()
+      } else if (m.type === 'toggle' && app) { if (app.player.media.paused) app.player.play(); else app.player.pause() }
+      else if (m.type === 'seek' && app) app.player.setCurrentTime(m.t || 0.001)
+    })
+    setInterval(() => {
+      const app = podigeeApp()
+      if (app && conn.state === 'connected') conn.send(JSON.stringify({ type: 'status', t: app.player.media.currentTime, playing: !app.player.media.paused, id: current?.id }))
+    }, 1000)
+  }
+  if (navigator.presentation && navigator.presentation.receiver) {
+    navigator.presentation.receiver.connectionList.then((list) => {
+      list.connections.forEach(handle)
+      list.addEventListener('connectionavailable', (e) => handle(e.connection))
+    })
+  }
+}
 
 // ---------- Events ----------
 els.chips.addEventListener('click', (e) => {
