@@ -319,3 +319,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
   border-radius: 999px; background: rgba(18, 21, 23, .88); border: 1px solid rgba(247, 243, 234, .16); backdrop-filter: blur(12px); box-shadow: 0 12px 40px -10px #000; }
 .type-switch button { border: 0; background: transparent; color: var(--soft); font: 700 12.5px/1 var(--f-body); padding: 10px 13px; border-radius: 999px; white-space: nowrap; }
 .type-switch button[aria-pressed="true"] { background: var(--ink); color: #1b1f22; }
+
+/* Speaker / Bluetooth output menu */
+.out-menu { position: fixed; z-index: 70; min-width: 220px; max-width: min(320px, calc(100vw - 24px)); padding: 8px; border-radius: 16px;
+  background: rgba(22, 25, 28, .96); border: 1px solid rgba(247, 243, 234, .16); box-shadow: 0 20px 50px -12px #000; backdrop-filter: blur(14px); }
+.out-menu .om-title { margin: 4px 10px 6px; font: 700 11px/1.2 var(--f-data); letter-spacing: .12em; text-transform: uppercase; color: var(--soft); }
+.out-menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); text-align: left; font-weight: 600; }
+.out-menu button::before { content: ""; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--line); flex: none; }
+.out-menu button[aria-checked="true"]::before { background: var(--show); border-color: var(--show); }
+.out-menu button:hover, .out-menu button:focus-visible { background: rgba(247, 243, 234, .08); outline: none; }
+.out-menu .om-note { margin: 6px 10px 4px; font-size: 12px; color: var(--soft); }
+.sv-btn.bt-btn svg { width: 20px; height: 20px; }

@@ -244,6 +244,7 @@ function watchPlayer({ seekTo = 0, autoplay = false } = {}) {
       hookedAudio = audio
       setTimeout(() => { try { airplayTarget() } catch { /* not ready */ } }, 0)
       attachDeck(audio)
+      applyOutput(audio)
       if (seekTo) { try { app.player.setCurrentTime(seekTo) } catch { /* not ready for seeking */ } }
       audio.addEventListener('play', () => {
         els.nowLabel.textContent = 'Now playing'
@@ -959,3 +960,61 @@ function setType(t) {
     document.body.appendChild(bar)
   }
 }
+
+// ---------- Bluetooth / speaker output ----------
+// Pairing happens in the phone or computer's own settings; a web page can only
+// choose which connected output plays the music, so each browser gets its best route.
+const outMenu = document.getElementById('out-menu')
+function engineAudio() { const app = podigeeApp(); return app && app.player.media }
+function applyOutput(a) {
+  const id = store.read('output', '')
+  if (id && a && typeof a.setSinkId === 'function') a.setSinkId(id).catch(() => store.write('output', ''))
+}
+function closeOutMenu() { outMenu.hidden = true; document.removeEventListener('pointerdown', outsideOutMenu, true) }
+function outsideOutMenu(e) { if (!outMenu.contains(e.target) && !e.target.closest('.bt-btn')) closeOutMenu() }
+function showOutMenu(btn, devices, a) {
+  const chosen = a.sinkId || ''
+  outMenu.innerHTML = `<p class="om-title">Play through</p>` + devices.map((d) =>
+    `<button type="button" role="menuitemradio" aria-checked="${d.deviceId === chosen || (!chosen && d.deviceId === 'default')}" data-id="${esc(d.deviceId)}">${esc(d.label || 'Speaker')}</button>`).join('') +
+    `<p class="om-note">Don't see your speaker? Pair it in Bluetooth settings first.</p>`
+  const r = btn.getBoundingClientRect()
+  outMenu.hidden = false
+  const w = outMenu.offsetWidth, h = outMenu.offsetHeight
+  outMenu.style.left = `${Math.max(12, Math.min(innerWidth - w - 12, r.left + r.width / 2 - w / 2))}px`
+  outMenu.style.top = `${r.top - h - 10 > 12 ? r.top - h - 10 : r.bottom + 10}px`
+  document.addEventListener('pointerdown', outsideOutMenu, true)
+  outMenu.querySelector('[aria-checked="true"], button')?.focus()
+}
+outMenu.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-id]'); if (!b) return
+  const a = engineAudio()
+  try { await a.setSinkId(b.dataset.id === 'default' ? '' : b.dataset.id); store.write('output', b.dataset.id === 'default' ? '' : b.dataset.id); toast(`Playing through ${b.textContent}`) }
+  catch { toast("Couldn't switch to that speaker. Check it's still connected.") }
+  closeOutMenu()
+})
+outMenu.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeOutMenu() })
+async function outputClick(e) {
+  const btn = e.currentTarget
+  if (!outMenu.hidden) { closeOutMenu(); return }
+  const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || ('WebKitPlaybackTargetAvailabilityEvent' in window && !window.chrome)
+  if (!current) { toast('Pick an episode first, then choose where it plays.'); return }
+  const a = engineAudio()
+  if (!a) { toast('Give the episode a second to load, then try again.'); return }
+  // Safari: Apple's picker lists AirPods, Bluetooth speakers and AirPlay together
+  if (isApple && typeof a.webkitShowPlaybackTargetPicker === 'function') { a.webkitShowPlaybackTargetPicker(); return }
+  if (isApple) { toast('Open Control Center, long-press the music controls and tap the AirPlay icon to pick your Bluetooth speaker or AirPods.'); return }
+  // Firefox: the browser's own speaker chooser
+  if (navigator.mediaDevices && typeof navigator.mediaDevices.selectAudioOutput === 'function' && typeof a.setSinkId === 'function') {
+    try { const d = await navigator.mediaDevices.selectAudioOutput(); await a.setSinkId(d.deviceId); store.write('output', d.deviceId); toast(`Playing through ${d.label || 'your speaker'}`) }
+    catch (err) { if (err && err.name !== 'NotAllowedError' && err.name !== 'AbortError') toast("Couldn't open the speaker list.") }
+    return
+  }
+  if (/Android/.test(navigator.userAgent)) { toast('Turn on Bluetooth and connect your speaker or headphones in Android settings — Afterglow plays through it automatically. You can switch outputs from the media controls too.'); return }
+  // Chrome on a computer: list connected outputs when Chrome shares their names
+  if (typeof a.setSinkId === 'function' && navigator.mediaDevices?.enumerateDevices) {
+    const outs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput' && d.label)
+    if (outs.length > 1) { showOutMenu(btn, outs, a); return }
+  }
+  toast("Connect your Bluetooth speaker or headphones in your computer's Bluetooth settings and Afterglow plays through it. To switch, use the sound output menu in your system settings.")
+}
+document.querySelectorAll('.bt-btn').forEach((b) => { b.hidden = isReceiver; b.addEventListener('click', outputClick) })
