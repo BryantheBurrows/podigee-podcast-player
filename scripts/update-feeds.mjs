@@ -193,18 +193,26 @@ async function main() {
     }
     const before = previous.shows.find((s) => s.id === show.id)
     try {
-      let feedUrl = show.feed || null
+      // Try the configured feed and the one Apple's directory lists, and keep
+      // whichever has the newest episode (a show may leave an old feed behind).
+      let feedUrl = null
       let parsed = null
       const tried = []
-      for (const candidate of [feedUrl, '__lookup__']) {
+      for (const candidate of [show.feed, '__lookup__']) {
         if (!candidate) continue
-        const url = candidate === '__lookup__' ? await lookupFeed(show) : candidate
+        let url = candidate
+        if (candidate === '__lookup__') {
+          try { url = await lookupFeed(show) } catch (error) { console.warn(`  ${show.name}: directory lookup failed (${error.message})`); continue }
+        }
         if (!url || tried.includes(url)) continue
         tried.push(url)
         try {
-          parsed = parseFeed(await get(url), show)
-          feedUrl = url
-          break
+          const result = parseFeed(await get(url), show)
+          const newest = result.episodes[0]?.date || ''
+          if (!parsed || newest > (parsed.episodes[0]?.date || '')) {
+            parsed = result
+            feedUrl = url
+          }
         } catch (error) {
           console.warn(`  ${show.name}: ${url} failed (${error.message})`)
         }
