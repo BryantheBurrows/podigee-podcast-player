@@ -50,6 +50,13 @@ jobs:
           SITE_URL: ${{ steps.pages.outputs.base_url }}
         run: node scripts/update-feeds.mjs
 
+      - name: Map the beats of new episodes
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          node scripts/analyze-beats.mjs
+
       - name: Save what was seen
         run: |
           if [ -n "$(git status --porcelain radio/data)" ]; then

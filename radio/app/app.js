@@ -154,12 +154,12 @@ function select(ep, { autoplay = false, fromAlert = false } = {}) {
   els.nowTitle.textContent = ep.title
   els.nowMeta.textContent = [s?.name, s?.host, fmtDate(ep.date), fmtDuration(ep.duration)].filter(Boolean).join(' · ')
   document.documentElement.style.setProperty('--show', colorOf(s))
-  document.body.classList.remove('playing')
   const pos = positions[ep.id]
   els.nowResume.hidden = !(pos && pos.t > 30 && (!pos.d || pos.t / pos.d < 0.97))
   if (!els.nowResume.hidden) els.nowResume.textContent = `Picks up where you left off · ${fmtTime(pos.t)}`
   mountPlayer(ep, s, autoplay)
   setDeckEpisode(ep)
+  loadBeats(ep).then(vizKick)
   render()
 }
 
@@ -240,10 +240,9 @@ function watchPlayer({ seekTo = 0, autoplay = false } = {}) {
       if (seekTo) { try { app.player.setCurrentTime(seekTo) } catch { /* not ready for seeking */ } }
       audio.addEventListener('play', () => {
         els.nowLabel.textContent = 'Now playing'
-        document.body.classList.add('playing')
         if (current && !heard.has(current.id)) { heard.add(current.id); saveHeard(); render() }
       })
-      audio.addEventListener('pause', () => { document.body.classList.remove('playing'); if (!audio.ended) els.nowLabel.textContent = 'Paused' })
+      audio.addEventListener('pause', () => { if (!audio.ended) els.nowLabel.textContent = 'Paused' })
       if (autoplay) {
         try { app.player.play() } catch { /* blocked */ }
         setTimeout(() => { if (audio.paused) els.nowLabel.textContent = 'Press play to start' }, 2500)
@@ -397,7 +396,7 @@ function attachDeck(audio) {
   deckAudio = audio
   for (const ev of ['timeupdate', 'seeked']) audio.addEventListener(ev, updateDeck)
   audio.addEventListener('durationchange', () => { renderMarks(); updateDeck() })
-  for (const ev of ['play', 'pause', 'waiting', 'playing', 'canplay', 'emptied', 'ended']) audio.addEventListener(ev, setDeckState)
+  for (const ev of ['play', 'pause', 'waiting', 'playing', 'canplay', 'emptied', 'ended']) audio.addEventListener(ev, () => { setDeckState(); vizKick() })
   audio.playbackRate = SPEEDS[Number(D.speed.dataset.i || 0)]
   setDeckState(); renderMarks(); updateDeck()
 }
@@ -478,6 +477,93 @@ D.timeline.addEventListener('keydown', (e) => {
   else if (e.key === 'Home') { e.preventDefault(); seek(0) }
   else if (e.key === 'End') { e.preventDefault(); seek(duration() - 5) }
 })
+
+
+// ---------- Beat visuals ----------
+// Each episode has a beat map made on GitHub (scripts/analyze-beats.mjs): bass and
+// highs, 20 frames a second. While it plays, the light bars, the dot field and a
+// soft flash follow that mix's own kicks and hats. The look is reshuffled per
+// episode and per track (which bar leads, how it leans), so no two feel the same.
+const VIZ_FPS = 20
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+let vizOn = store.read('visuals', !reduceMotion)
+const beatCache = new Map()
+let beatMap = null, beatFor = null, vizRaf = 0
+let env = { k: 0, h: 0, f: 0 }
+const sky = document.querySelector('.sky')
+const D_viz = $('viz')
+
+function hashNum(str) { let h = 2166136261; for (const c of String(str)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0 }
+
+async function loadBeats(ep) {
+  beatMap = null; beatFor = ep?.id || null
+  if (!ep?.beats) return
+  if (beatCache.has(ep.id)) { beatMap = beatCache.get(ep.id); return }
+  try {
+    const res = await fetch(`data/${ep.beats}`)
+    if (!res.ok) return
+    const buf = new Uint8Array(await res.arrayBuffer())
+    beatCache.set(ep.id, buf)
+    if (beatFor === ep.id) beatMap = buf
+  } catch { /* no beat map: keep the gentle default motion */ }
+}
+
+function styleFor(ep, trackIndex) {
+  const h = hashNum(`${ep?.id}|${trackIndex}`)
+  const lead = h % 3 // which bar takes the kick
+  const tiltDir = (h >> 3) % 2 ? 1 : -1
+  const swing = 2 + ((h >> 5) % 5) // degrees of lean on the highs
+  const split = 0.35 + ((h >> 9) % 40) / 100 // how much the other bars follow the kick vs the highs
+  return { lead, tiltDir, swing, split }
+}
+
+function vizFrame() {
+  vizRaf = 0
+  const app = podigeeApp()
+  const a = app && app.player.media
+  if (!vizOn || !a || a.paused || !beatMap) { setVizIdle(); return }
+  const i = Math.floor(a.currentTime * VIZ_FPS)
+  const v = beatMap[i] || 0
+  const kick = (v >> 4) / 15, hi = (v & 15) / 15
+  // fast attack, smooth release
+  env.k = kick > env.k ? kick : env.k * 0.86
+  env.h = hi > env.h ? hi : env.h * 0.8
+  env.f = kick > 0.66 ? 1 : env.f * 0.82
+  const st = styleFor(current, segs.kind === 'track' ? segIndex(a.currentTime) : Math.floor(a.currentTime / 120))
+  const others = (x) => x * st.split + env.h * (1 - st.split)
+  const k = [others(env.k), others(env.k), others(env.k)]
+  k[st.lead] = env.k
+  sky.style.setProperty('--k1', k[0].toFixed(3)); sky.style.setProperty('--k2', k[1].toFixed(3)); sky.style.setProperty('--k3', k[2].toFixed(3))
+  sky.style.setProperty('--hi', env.h.toFixed(3)); sky.style.setProperty('--flash', env.f.toFixed(3))
+  sky.style.setProperty('--tilt', (st.tiltDir * st.swing * env.h).toFixed(2))
+  D.deck.style.setProperty('--k2', env.k.toFixed(3))
+  vizRaf = requestAnimationFrame(vizFrame)
+}
+function setVizIdle() {
+  document.body.classList.toggle('beat', false)
+  for (const n of ['--k1', '--k2', '--k3', '--hi', '--flash', '--tilt']) sky.style.removeProperty(n)
+  D.deck.style.removeProperty('--k2')
+}
+function vizKick() {
+  const app = podigeeApp()
+  const playing = app && !app.player.media.paused
+  const active = vizOn && playing && !!beatMap && !document.hidden
+  document.body.classList.toggle('beat', active)
+  if (active && !vizRaf) vizRaf = requestAnimationFrame(vizFrame)
+  if (!active) { if (vizRaf) cancelAnimationFrame(vizRaf); vizRaf = 0; setVizIdle() }
+  // without a beat map (or with visuals off) fall back to the gentle breathing / stillness
+  document.body.classList.toggle('playing', !!playing && vizOn)
+}
+function setViz(on) {
+  vizOn = on
+  store.write('visuals', on)
+  D_viz.setAttribute('aria-checked', String(on))
+  D_viz.title = on ? 'Beat visuals on' : 'Beat visuals off'
+  vizKick()
+}
+D_viz.addEventListener('click', () => setViz(!vizOn))
+document.addEventListener('visibilitychange', vizKick)
+D_viz.setAttribute('aria-checked', String(vizOn))
 
 // ---------- Events ----------
 els.chips.addEventListener('click', (e) => {

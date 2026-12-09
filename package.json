@@ -35,7 +35,8 @@
     "preview": "vite preview --outDir . --port 8081 --open /demo/",
     "feeds": "node scripts/update-feeds.mjs",
     "site": "node scripts/build.mjs && node scripts/build-site.mjs",
-    "site:preview": "npm run site && vite preview --outDir site --port 8082 --open /"
+    "site:preview": "npm run site && vite preview --outDir site --port 8082 --open /",
+    "beats": "node scripts/analyze-beats.mjs"
   },
   "engines": {
     "node": ">=22"

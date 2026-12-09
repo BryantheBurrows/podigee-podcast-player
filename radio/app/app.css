@@ -19,6 +19,7 @@
   --radius: 16px;
 }
 * { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
 html { scroll-padding-top: 80px; }
 body {
   margin: 0;
@@ -47,6 +48,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .playing .b2 { animation-duration: 4.5s; }
 .playing .b3 { animation-duration: 7.5s; }
 @keyframes breathe { from { opacity: .75; transform: scaleY(.96); transform-origin: top; } to { opacity: 1; transform: scaleY(1.04); transform-origin: top; } }
+.flash { position: absolute; left: 30%; top: -20%; width: 80%; height: 90%; background: radial-gradient(ellipse at center, color-mix(in srgb, var(--show) 55%, transparent) 0%, transparent 60%); opacity: 0; mix-blend-mode: screen; }
+/* Beat-driven mode: the page sets --k1..--k3 (bar energy), --hi (highs) and --flash from the episode's beat map */
+.beat .bar { animation: none; transform-origin: top; transition: background 1.2s ease; }
+.beat .b1 { transform: scaleY(calc(.82 + var(--k1, 0) * .32)) skewX(calc(var(--tilt, 0) * 1deg)); opacity: calc(.55 + var(--k1, 0) * .45); }
+.beat .b2 { transform: scaleY(calc(.82 + var(--k2, 0) * .32)) skewX(calc(var(--tilt, 0) * -1deg)); opacity: calc(.55 + var(--k2, 0) * .45); }
+.beat .b3 { transform: scaleY(calc(.82 + var(--k3, 0) * .32)) skewX(calc(var(--tilt, 0) * .6deg)); opacity: calc(.55 + var(--k3, 0) * .45); }
+.beat .dots { opacity: calc(.45 + var(--hi, 0) * .9); }
+.beat .flash { opacity: calc(var(--flash, 0) * .55); }
+.beat .tbtn.big { box-shadow: 0 10px calc(30px + var(--k2, 0) * 40px) calc(-8px + var(--k2, 0) * 10px) color-mix(in srgb, var(--show) 80%, transparent); }
+.switch { gap: 8px; }
+.switch .knobs { width: 30px; height: 18px; border-radius: 9px; background: rgba(247, 243, 234, .25); position: relative; transition: background .2s; }
+.switch .knobs::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--ink); transition: transform .2s; }
+.switch[aria-checked="true"] .knobs { background: var(--show); }
+.switch[aria-checked="true"] .knobs::after { transform: translateX(12px); }
 .fog { position: absolute; left: 0; right: 0; top: 420px; height: 480px; background: linear-gradient(180deg, transparent, var(--fog-mid) 70%); opacity: .9; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
