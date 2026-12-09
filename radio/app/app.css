@@ -115,7 +115,35 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .deck.is-loading .i-play, .deck.is-loading .i-pause { display: none; }
 .deck.is-loading .spinner { display: block; width: 28px; height: 28px; border-radius: 50%; border: 3px solid rgba(34, 39, 43, .25); border-top-color: #22272b; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.deck-extras { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+/* Action dock: the three things you do, as equal icon tiles */
+.dock { display: flex; gap: 10px; width: 100%; max-width: 460px; margin: 14px auto 0; }
+.tile { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; align-content: center; gap: 6px; min-height: 74px; padding: 10px 6px;
+  border-radius: 18px; border: 1px solid rgba(247, 243, 234, .14); color: var(--ink); font-size: 12.5px; font-weight: 700; letter-spacing: .01em;
+  background: linear-gradient(180deg, rgba(247, 243, 234, .09), rgba(247, 243, 234, .03));
+  box-shadow: inset 0 1px 0 rgba(247, 243, 234, .08); transition: background .2s, border-color .2s, transform .1s, box-shadow .2s; }
+.tile span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tile svg { width: 24px; height: 24px; color: color-mix(in srgb, var(--show) 55%, var(--ink)); transition: color .2s, transform .2s; }
+@media (hover: hover) { .tile:hover { border-color: color-mix(in srgb, var(--show) 60%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--show) 16%, transparent), rgba(247, 243, 234, .03)); }
+  .tile:hover svg { color: var(--show); transform: translateY(-1px); } }
+.tile:active { transform: scale(.96); }
+.tile:focus-visible, .setting:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+.tile.saved, .tile[aria-pressed="true"] { border-color: transparent; color: #1b1f22;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--show) 85%, #fff), var(--show)); box-shadow: 0 10px 26px -10px var(--show); }
+.tile.saved svg, .tile[aria-pressed="true"] svg { color: #1b1f22; }
+.saved .fillable { fill: currentColor; }
+.saved .plus { stroke: var(--ink); }
+.tile.saved .plus { stroke: color-mix(in srgb, var(--show) 85%, #fff); }
+
+/* Settings strip: quiet adjustments under a hairline */
+.settings { display: flex; width: 100%; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 460px; margin: 12px auto 0; padding-top: 12px; border-top: 1px solid rgba(247, 243, 234, .1); }
+.setting { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 12px; border-radius: 17px; border: 0; background: transparent;
+  color: var(--soft); font-size: 12.5px; font-weight: 600; text-decoration: none; transition: background .15s, color .15s; }
+.setting svg { width: 15px; height: 15px; }
+@media (hover: hover) { .setting:hover { background: rgba(247, 243, 234, .08); color: var(--ink); } }
+.setting[aria-expanded="true"] { background: rgba(247, 243, 234, .1); color: var(--ink); }
+#speed { min-width: 46px; justify-content: center; font-variant-numeric: tabular-nums; background: rgba(247, 243, 234, .07); color: var(--ink); }
+.setting.switch .knobs { width: 28px; height: 16px; }
+.setting.switch .knobs::after { width: 12px; height: 12px; }
 .mini { min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--line); background: transparent; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; text-decoration: none; }
 .mini:hover { border-color: var(--ink); }
 .tracklist { list-style: none; margin: 4px 0 0; padding: 0; max-height: 340px; overflow: auto; display: grid; gap: 2px; }
@@ -250,6 +278,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .stage-view.is-playing .sv-c .i-play { display: none; }
 .stage-view.is-playing .sv-c .i-pause { display: block; }
 .sv-save { min-height: clamp(52px, 4.6vw, 72px); }
+.sv-save .plus { stroke: currentColor; }
+.sv-save.saved .plus { stroke: var(--amber); }
 .sv-save.saved { background: var(--amber); color: #121517; border-color: var(--amber); }
 @media (max-width: 640px) {
   .sv-bar { width: 14vw; } .s1 { left: 6%; } .s2 { left: 22%; } .s3 { left: 38%; width: 18vw; } .s4 { left: 60%; } .s5 { left: 76%; }

@@ -78,14 +78,16 @@
             <span class="tlabel" id="next-label">Track</span>
           </button>
         </div>
-        <div class="deck-extras">
-          <button class="mini" id="speed" type="button" aria-label="Playback speed">1×</button>
-          <button class="mini" id="tl-toggle" type="button" aria-expanded="false" aria-controls="tracklist" hidden>Tracklist</button>
-          <a class="mini" id="ep-link" href="#" target="_blank" rel="noopener" hidden>Episode page ↗</a>
-          <button class="mini switch" id="viz" type="button" role="switch" aria-checked="true"><span class="knobs" aria-hidden="true"></span>Beat visuals</button>
-          <button class="mini" id="save-id" type="button">Save the ID</button>
-          <button class="mini" id="open-stage" type="button">Stage view</button>
-          <button class="mini cast-btn" type="button" hidden>Cast to device</button>
+        <div class="dock" role="group" aria-label="Actions">
+          <button class="tile" id="save-id" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fillable" d="M6.5 3.5h11a1 1 0 0 1 1 1v16l-6.5-4.2-6.5 4.2v-16a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path class="plus" d="M12 7.5v6M9 10.5h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span id="save-label">Save the ID</span></button>
+          <button class="tile" id="open-stage" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M9 15v-3M12 15V9M15 15v-5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Stage view</span></button>
+          <button class="tile cast-btn" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18a3 3 0 0 1 3 3M3 14a7 7 0 0 1 7 7M3 10a11 11 0 0 1 11 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 7V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="cast-label">Cast to device</span></button>
+        </div>
+        <div class="settings" role="group" aria-label="Player settings">
+          <button class="setting" id="speed" type="button" aria-label="Playback speed">1×</button>
+          <button class="setting switch" id="viz" type="button" role="switch" aria-checked="true"><span class="knobs" aria-hidden="true"></span>Beat visuals</button>
+          <button class="setting" id="tl-toggle" type="button" aria-expanded="false" aria-controls="tracklist" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="4.5" cy="6" r="1.4" fill="currentColor"/><circle cx="4.5" cy="12" r="1.4" fill="currentColor"/><circle cx="4.5" cy="18" r="1.4" fill="currentColor"/></svg>Tracklist</button>
+          <a class="setting" id="ep-link" href="#" target="_blank" rel="noopener" hidden>Episode page<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16 16.5 7.5M9.5 7h7.5v7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
         </div>
         <ol class="tracklist" id="tracklist" hidden></ol>
         <div class="countdown" id="countdown" role="status" hidden>
@@ -155,7 +157,7 @@
       <button class="sv-c" id="sv-prev" type="button" aria-label="Previous track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M19 5.5v13L9 12z" fill="currentColor"/></svg></button>
       <button class="sv-c big" id="sv-toggle" type="button" aria-label="Pause"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg><svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></button>
       <button class="sv-c" id="sv-next" type="button" aria-label="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M5 5.5v13L15 12z" fill="currentColor"/></svg></button>
-      <button class="sv-btn sv-save" id="sv-save" type="button">Save the ID</button>
+      <button class="sv-btn sv-save" id="sv-save" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fillable" d="M6.5 3.5h11a1 1 0 0 1 1 1v16l-6.5-4.2-6.5 4.2v-16a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path class="plus" d="M12 7.5v6M9 10.5h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span id="sv-save-label">Save the ID</span></button>
     </div>
   </div>
 </div>

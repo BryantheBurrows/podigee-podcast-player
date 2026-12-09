@@ -362,6 +362,7 @@ function updateDeck() {
   D.knob.style.left = `${pct}%`
   D.el.textContent = fmtTime(t)
   D.rem.textContent = d ? `−${fmtTime(Math.max(0, d - t))}` : ''
+  if (current) setSavedUi($('save-id'), isSaved(current, t))
   D.timeline.setAttribute('aria-valuemax', String(Math.round(d)))
   D.timeline.setAttribute('aria-valuenow', String(Math.round(t)))
   D.timeline.setAttribute('aria-valuetext', `${fmtTime(t)} of ${fmtTime(d)}`)
@@ -641,9 +642,13 @@ function updateStage(t, d, i, seg) {
   SV.ep.hidden = !(segs.kind === 'track' && seg)
   SV.prev.disabled = D.prev.disabled || segs.kind === 'none'
   SV.next.disabled = D.next.disabled || segs.kind === 'none'
-  const saved = isSaved(current, t)
-  SV.save.classList.toggle('saved', saved)
-  SV.save.textContent = saved ? 'ID saved' : 'Save the ID'
+  setSavedUi(SV.save, isSaved(current, t))
+}
+function setSavedUi(btn, saved) {
+  btn.classList.toggle('saved', saved)
+  btn.setAttribute('aria-pressed', String(saved))
+  const label = btn.querySelector('span')
+  if (label) label.textContent = saved ? 'ID saved' : 'Save the ID'
 }
 function wakeStage() {
   SV.stage.classList.remove('idle')
