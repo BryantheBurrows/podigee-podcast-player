@@ -1031,12 +1031,12 @@ function castHelpFor() {
   const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
   const chrome = !!window.chrome && !ios
   const mac = /Macintosh/.test(ua) && !ios
-  const NOT_CAST = 'Samsung, LG, Roku, Fire TV and Apple TV don’t use Google Cast. Most newer Samsung and LG TVs and every Apple TV use AirPlay instead.'
+  const NOT_CAST = 'Samsung, Roku, Fire TV, Apple TV and LG TVs from before 2024 don’t use Google Cast: they use AirPlay (LG from 2018 on, newer Samsung, every Apple TV). LG TVs from 2024, and 2022–23 LG OLEDs updated to webOS 24, have Google Cast too, once the TV’s software is up to date.'
   const SAME_NET = 'Use the same Wi-Fi as the TV, not a guest network or a separate 5 GHz/2.4 GHz “-5G” network, and switch off any VPN while casting.'
   if (ios) return {
     lead: 'On iPhone and iPad, websites can only play to AirPlay devices: Apple TV, HomePod, AirPlay speakers and AirPlay TVs (most newer Samsung, LG, Sony and Vizio). Chromecast and Google TV can’t be reached from a website on iPhone.',
     steps: [
-      'Turn AirPlay on in the TV: on Samsung and LG it’s in Settings › General (or Connection) › Apple AirPlay Settings. Set “Require code” to First time only.',
+      'Turn AirPlay on in the TV: on LG press Home and open the AirPlay card (or Settings › General › Devices › TV Management / AirPlay); on Samsung, Settings › General › Apple AirPlay Settings. Set “Require code” to First time only. A soundbar on the TV’s HDMI ARC plays whatever the TV plays.',
       SAME_NET,
       'Still nothing? Start the episode, open Control Center, press and hold the music controls and tap the AirPlay icon.',
       'Have a Chromecast or Google TV? Open Afterglowing in Chrome on an Android phone or a computer instead.',
