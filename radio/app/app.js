@@ -464,6 +464,7 @@ D.tracklist.addEventListener('click', (e) => {
   seek(Number(b.dataset.seek))
   const app = podigeeApp()
   if (app && app.player.media.paused) app.player.play()
+  startCountdown()
 })
 
 // Drag (or tap) anywhere on the timeline to move through the episode.
@@ -602,7 +603,7 @@ let countdownTimer = 0, idleTimer = 0, lastFocus = null
 
 function startCountdown() {
   stopCountdown()
-  if (!vizOn || !SV.stage.hidden) return
+  if (isReceiver || !SV.stage.hidden) return
   let n = 3
   $('count-n').textContent = String(n)
   $('countdown').hidden = false
@@ -2066,7 +2067,7 @@ async function openVibe() {
 }
 function jumpTo(t) {
   const ep = epOf(t); if (!ep) return
-  if (current && current.id === ep.id) { seek(t.start); const app = podigeeApp(); if (app && app.player.media.paused) togglePlay(); return }
+  if (current && current.id === ep.id) { seek(t.start); const app = podigeeApp(); if (app && app.player.media.paused) togglePlay(); startCountdown(); return }
   positions[ep.id] = { t: t.start > 30 ? t.start : 0, d: ep.duration || 0 }
   savePositions()
   select(ep, { autoplay: true })
