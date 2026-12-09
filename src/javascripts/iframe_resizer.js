@@ -11,6 +11,7 @@ class IframeResizer {
 
       if (resizeData.id !== iframe.id) { return; }
       if (resizeData.listenTo !== listenTo) { return; }
+      if (!iframe.contentWindow || event.source !== iframe.contentWindow) { return; }
 
       const height = resizeData.height + (offset.height || 0);
       const width = /%$/.test(resizeData.width) ?

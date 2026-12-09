@@ -19,6 +19,7 @@
 - Themes using a self-closing `<progressbar/>` tag rendered incorrectly with jQuery 3.5+
 - Switching to a playlist episode without a `url` threw an error, left the new episode paused and kept the previous episode's buttons
 - Unclosed tag in the legacy theme and invalid closing tag in the iframe HTML
+- Embed loader now only answers and resizes its own iframe (players with the same configuration no longer interfere, and removing a player no longer throws)
 
 ## 2018-06-04
 

@@ -121,6 +121,9 @@ class Iframe {
       }
       if (eventData.id !== this.iframe.id) { return; }
       if (eventData.listenTo !== 'sendConfig') { return; }
+      // Only answer our own iframe. Players with the same configuration share an
+      // id, and a removed iframe has no window left to post to.
+      if (!this.iframe.contentWindow || event.source !== this.iframe.contentWindow) { return; }
 
       const config = this.configuration.constructor === String ?
         this.configuration
