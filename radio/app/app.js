@@ -1483,6 +1483,7 @@ function renderMix() {
   $('mix-arc').textContent = n ? `${n} track${n === 1 ? '' : 's'} · about ${mins} min · warm-up → peak → cool-down` : ''
   for (const id of ['mix-play', 'mix-save', 'mix-share', 'mix-clear', 'mix-more', 'mix-create']) if ($(id)) $(id).disabled = !n
   $('mixes-wrap').hidden = !MIX.saved.length
+  $('aha-btn').hidden = !MIX.saved.length
   $('mixes').innerHTML = MIX.saved.map((m, i) => `<li class="crate-item mix-saved">
       <button class="go" type="button" data-mixload="${i}"><span class="ct">${esc(m.name)}</span><span class="cm">${m.tracks.length} tracks${m.genres?.length ? ` · ${esc(genreNames(m.genres).join(', '))}` : ''}${m.artists.length ? ` · ${esc(m.artists.slice(0, 4).join(', '))}` : ''}${m.shared ? ' · shared with you' : ''}</span></button>
       <button class="del" type="button" data-mixshare="${i}">Share</button>
@@ -1880,6 +1881,7 @@ async function createMix(grow, chosenName) {
   mkSet(100); for (const li of $('mk-steps').children) li.className = 'done'
   await pause(350)
   $('mk-title').textContent = 'Your mix is ready'
+  $('aha-btn').classList.add('fresh'); setTimeout(() => $('aha-btn').classList.remove('fresh'), 6000)
   $('mk-steps').hidden = true; $('mk-progress').hidden = true; $('mk-done').hidden = false
   $('mk-name').value = mkCurrent.name
   mkMeta(); mkLinks()
@@ -1979,7 +1981,7 @@ $('mk-name').addEventListener('input', () => {
   saveMix(); renderMix(); mkLinks()
   clearTimeout(renameTimer); renameTimer = setTimeout(drawCover, 300)
 })
-$('mk-play').addEventListener('click', () => { $('mix-make-dlg').close(); mixPlay(0, MIX.tracks); $('mix-section').scrollIntoView({ behavior: 'smooth', block: 'start' }) })
+$('mk-play').addEventListener('click', () => { $('mix-make-dlg').close(); mixPlay(0, mkCurrent.tracks); $('mix-section').scrollIntoView({ behavior: 'smooth', block: 'start' }) })
 $('mk-close').addEventListener('click', () => $('mix-make-dlg').close())
 
 // ---------- Keep this vibe going: tracks by the same or similar artists ----------
@@ -2077,3 +2079,17 @@ $('vb-addall').addEventListener('click', () => {
   toast(`Added ${n} track${n === 1 ? '' : 's'} to Mix Me Up`)
   if (MIX.tracks.length >= 5 && !MIX.prompted) { MIX.prompted = true; saveMix(); setTimeout(openMixReady, 700) }
 })
+
+// ---------- My Aha! Mix: open the newest mix from the header ----------
+async function showMixSheet(m) {
+  if (!m) return
+  mkCurrent = m
+  const dlg = $('mix-make-dlg')
+  $('mk-title').textContent = 'My Aha! Mix'
+  $('mk-steps').hidden = true; $('mk-progress').hidden = true; $('mk-done').hidden = false
+  $('mk-name').value = m.name
+  mkMeta(); mkLinks()
+  if (!dlg.open) dlg.showModal()
+  await drawCover()
+}
+$('aha-btn').addEventListener('click', () => { $('aha-btn').classList.remove('fresh'); showMixSheet(MIX.saved[0]) })

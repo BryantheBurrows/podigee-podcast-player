@@ -497,3 +497,16 @@ html.tv .type-switch { display: none; }
 .vb-go .cm { font-size: 12.5px; color: var(--soft); }
 .vb-add { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--ink); font-size: 18px; }
 .vb-add:disabled { background: var(--show); border-color: var(--show); color: #1b1f22; }
+
+/* My Aha! Mix */
+.aha-btn { display: inline-flex; align-items: center; gap: 8px; background: linear-gradient(135deg, color-mix(in srgb, var(--show) 35%, transparent), rgba(247, 183, 51, .18)); border-color: color-mix(in srgb, var(--show) 70%, transparent); }
+.aha-btn svg { width: 18px; height: 18px; color: var(--amber); }
+.aha-btn.fresh { animation: aha-pop 1.4s ease-in-out 3; }
+@keyframes aha-pop { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--show) 0%, transparent); } 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--show) 35%, transparent), 0 0 30px var(--show); } }
+.top-actions, .top > div:last-child { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+@media (max-width: 600px) {
+  .status { width: 100%; gap: 8px; justify-content: flex-start; }
+  #checked { flex-basis: 100%; }
+  .status .pill { padding: 0 12px; font-size: 13px; gap: 6px; }
+  .status .pill svg { width: 16px; height: 16px; }
+}
