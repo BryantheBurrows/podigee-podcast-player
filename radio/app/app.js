@@ -116,11 +116,11 @@ function render() {
       <span class="strip" style="background:${esc(colorOf(s))}"></span>
       <img src="${esc(safeUrl(e.image) || safeUrl(s?.image))}" alt="" loading="lazy" width="64" height="64">
       <div>
-        <div class="show">${esc(s?.name)} · ${esc(s?.host)} ${badge}</div>
+        <div class="show">${esc(s?.name)}<span class="host"> · ${esc(s?.host)}</span> ${badge}</div>
         <h3>${esc(e.title)}</h3>
         ${pct ? `<div class="progress" aria-hidden="true"><i style="width:${pct}%"></i></div>` : ''}
       </div>
-      <div class="meta">${esc(fmtDate(e.date))}${e.duration ? ` · ${esc(fmtDuration(e.duration))}` : ''}${pct && pct < 90 ? `<br>${esc(fmtTime(pos.t))} in` : ''}</div>
+      <div class="meta">${esc(fmtDate(e.date))}${e.duration ? ` · ${esc(fmtDuration(e.duration))}` : ''}${pct && pct < 90 ? `<br><span> · </span>${esc(fmtTime(pos.t))} in` : ''}</div>
       <button class="play" type="button" data-play="${esc(e.id)}" aria-label="Play ${esc(e.title)}">${playIcon}</button>
       ${e.description ? `<details><summary>Show notes</summary><p class="notes">${esc(e.description)}</p></details>` : ''}
     </li>`
