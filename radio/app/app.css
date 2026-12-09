@@ -418,3 +418,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ms-input:focus { outline: 2px solid var(--show); outline-offset: 1px; }
 .sv-mix { min-height: clamp(52px, 4.6vw, 72px); }
 @media (max-width: 700px) { .sv-mix, .sv-save { width: calc(50% - 7px); justify-content: center; padding: 0 10px; } }
+
+/* TV mode: readable from the sofa, big focus rings for the Magic Remote */
+html.tv .wrap { zoom: 1.3; }
+html.tv :focus-visible { outline: 4px solid var(--amber) !important; outline-offset: 4px; }
+html.tv .type-switch { display: none; }

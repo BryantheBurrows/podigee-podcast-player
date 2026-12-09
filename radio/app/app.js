@@ -17,6 +17,8 @@ const els = {
 }
 
 // ---------- Saved per-browser state (heard episodes, playback positions) ----------
+// Running on a TV's own browser (LG webOS, or opened with ?tv=1 / the /tv link)
+const IS_TV = /Web0S|webOS|NetCast|SmartTV|SMART-TV|Tizen/i.test(navigator.userAgent) || new URLSearchParams(location.search).has('tv')
 const store = {
   read(key, fallback) {
     try { const v = localStorage.getItem(`trance-radio:${key}`); return v ? JSON.parse(v) : fallback } catch { return fallback }
@@ -745,7 +747,7 @@ const GC = { ready: false, loading: false, ctx: null, player: null, ctrl: null }
 
 function setCastUi() {
   for (const b of castButtons) {
-    b.hidden = isReceiver
+    b.hidden = isReceiver || IS_TV
     const label = cast.active ? 'Stop casting' : 'Cast to device'
     const span = b.querySelector('.cast-label')
     if (span) span.textContent = label; else b.textContent = label
@@ -1029,7 +1031,7 @@ async function outputClick(e) {
   }
   toast("Connect your Bluetooth speaker or headphones in your computer's Bluetooth settings and Afterglow plays through it. To switch, use the sound output menu in your system settings.")
 }
-document.querySelectorAll('.bt-btn').forEach((b) => { b.hidden = isReceiver; b.addEventListener('click', outputClick) })
+document.querySelectorAll('.bt-btn').forEach((b) => { b.hidden = isReceiver || IS_TV; b.addEventListener('click', outputClick) })
 
 // ---------- Casting help: the usual reasons a TV on the same Wi-Fi doesn't show up ----------
 function castHelpFor() {
@@ -1201,7 +1203,7 @@ function tripFrame(ts) {
   if (!TRIP.gl) { TRIP.raf = requestAnimationFrame(tripFrame); return }
   const gl = TRIP.gl, c = TRIP.canvas
   const w = c.clientWidth, h = c.clientHeight
-  const scale = Math.min(window.devicePixelRatio || 1, Math.sqrt(700000 / Math.max(1, w * h)))
+  const scale = Math.min(window.devicePixelRatio || 1, Math.sqrt((IS_TV ? 420000 : 700000) / Math.max(1, w * h)))
   const W = Math.max(1, Math.round(w * scale)), H = Math.max(1, Math.round(h * scale))
   if (c.width !== W || c.height !== H) { c.width = W; c.height = H; gl.viewport(0, 0, W, H) }
   const show = getComputedStyle(document.documentElement).getPropertyValue('--show').trim()
@@ -1336,7 +1338,7 @@ function milkWave(kick, hi, playing) {
 function milkDraw(now, kick, hi, playing) {
   const c = MILK.canvas
   const w = c.clientWidth, h = c.clientHeight
-  const scale = Math.min(window.devicePixelRatio || 1, Math.sqrt(650000 / Math.max(1, w * h)))
+  const scale = Math.min(window.devicePixelRatio || 1, Math.sqrt((IS_TV ? 380000 : 650000) / Math.max(1, w * h)))
   const W = Math.max(2, Math.round(w * scale)), H = Math.max(2, Math.round(h * scale))
   if (W !== MILK.w || H !== MILK.h) { MILK.w = W; MILK.h = H; c.width = W; c.height = H; MILK.viz.setRendererSize(W, H) }
   // one preset per track (or per 10-minute section), always the same for that track
@@ -1689,4 +1691,26 @@ function openSharedMix() {
     $('mix-section').scrollIntoView({ behavior: 'smooth', block: 'start' })
     toast(`“${name}” was shared with you — tap it to play`)
   } catch { toast('That mix link looks broken.') }
+}
+
+// ---------- TV mode: the LG (webOS) browser plays music and visuals itself ----------
+if (IS_TV) {
+  document.documentElement.classList.add('tv')
+  TRIP.on = true
+  // Cast, Bluetooth and the mirroring guide only make sense on a phone or computer
+  for (const el of document.querySelectorAll('.cast-btn, .bt-btn, #sv-tv')) el.hidden = true
+  // LG Magic Remote keys (webOS key codes), wherever focus is
+  document.addEventListener('keydown', (e) => {
+    const k = e.keyCode
+    const stageOpen = !SV.stage.hidden
+    if (k === 461) { // Back
+      if (stageOpen) { e.preventDefault(); closeStage() }
+      return
+    }
+    if (k === 415) { e.preventDefault(); if (!isPlaying()) togglePlay() } // Play
+    else if (k === 19) { e.preventDefault(); if (isPlaying()) togglePlay() } // Pause
+    else if (k === 413) { e.preventDefault(); if (isPlaying()) togglePlay(); if (stageOpen) closeStage() } // Stop
+    else if (k === 417) { e.preventDefault(); if (segs.kind === 'track') D.next.click(); else seek(position() + 30) } // Fast-forward: next track
+    else if (k === 412) { e.preventDefault(); if (segs.kind === 'track') D.prev.click(); else seek(position() - 15) } // Rewind: previous track
+  })
 }
