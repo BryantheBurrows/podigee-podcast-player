@@ -1,4 +1,4 @@
-// Trance Radio — the player page.
+// Afterglow Radio — the player page.
 // Reads data/episodes.json (written every hour by scripts/update-feeds.mjs),
 // lists the episodes and plays them in the Podigee player.
 
@@ -99,7 +99,7 @@ function render() {
   els.chips.innerHTML = chip('all', 'All shows', totalNew) +
     feedShows.map((s) => chip(s.id, s.name, episodes.filter((e) => e.show === s.id && isNew(e)).length, colorOf(s))).join('')
   els.markAll.hidden = totalNew === 0
-  document.title = `${totalNew ? `(${totalNew}) ` : ''}${data.title || 'Trance Radio'}`
+  document.title = `${totalNew ? `(${totalNew}) ` : ''}${data.title || 'Afterglow Radio'}`
 
   // Episodes
   const list = episodes.filter((e) => filter === 'all' || e.show === filter)
