@@ -23,19 +23,19 @@
       "search": "Pure Trance Radio Podcast with Solarstone"
     },
     {
-      "id": "fsoe",
-      "name": "Future Sound of Egypt",
-      "host": "Aly & Fila",
-      "blurb": "High-energy, uplifting and vocal trance, direct from Cairo.",
-      "feed": "https://feeds.soundcloud.com/users/soundcloud:users:9910169/sounds.rss",
-      "search": "Aly & Fila pres. Future Sound Of Egypt Radio"
-    },
-    {
       "id": "resonation",
       "name": "Resonation Radio",
       "host": "Ferry Corsten",
       "blurb": "Ferry Corsten's weekly hour of trance and progressive. Took over from Corsten's Countdown.",
       "appleId": 361221823
+    },
+    {
+      "id": "fsoe",
+      "name": "Future Sound of Egypt",
+      "host": "Aly & Fila",
+      "blurb": "High-energy, uplifting and vocal trance from Cairo. The podcast feed stopped in 2025; new episodes go to streaming services.",
+      "link": "https://futuresoundofegypt.com/blogs/blog",
+      "linkLabel": "Episodes on futuresoundofegypt.com"
     },
     {
       "id": "asot",

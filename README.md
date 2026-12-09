@@ -5,7 +5,7 @@ It's built on the Podigee Podcast Player below.
 
 **Live player:** https://bryantheburrows.github.io/podigee-podcast-player/
 
-- **Shows** are listed in [`radio/shows.json`](radio/shows.json). Each one has an Apple Podcasts ID, a search term or a feed address, so the checker can find the current feed even if a show changes host. Shows with `link` only (A State of Trance, Group Therapy) appear as link cards because their full episodes aren't published as podcasts.
+- **Shows** are listed in [`radio/shows.json`](radio/shows.json). Each one has an Apple Podcasts ID, a search term or a feed address, so the checker can find the current feed even if a show changes host. Shows with `link` only (A State of Trance, Group Therapy, Future Sound of Egypt) appear as link cards because their full episodes aren't published as podcasts.
 - **Every hour** the [Trance Radio workflow](.github/workflows/trance-radio.yml) runs `scripts/update-feeds.mjs`, which reads the feeds, saves the latest 25 episodes per show to `radio/data/`, sends an alert for each new episode, and publishes the site to GitHub Pages.
 - **The player page** (`radio/app/`) marks unheard episodes from the last 14 days as *New*, remembers where you stopped in each mix, and can filter by show. A tap on an alert opens the episode.
 
