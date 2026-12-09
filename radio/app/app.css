@@ -76,7 +76,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* Header */
 .top { display: flex; justify-content: space-between; align-items: center; gap: 12px 20px; flex-wrap: wrap; padding-block: 28px 8px; }
-.brand { font-size: calc(22px * var(--d-scale)); }
+.brand { font-size: calc(27px * var(--d-scale)); }
 .status { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 14px; color: var(--soft); }
 .pill { min-height: 44px; padding: 0 18px; border-radius: 22px; border: 1px solid var(--line); background: rgba(38, 43, 47, .45); font-size: 14px; }
 .pill:hover { border-color: var(--ink); }
@@ -331,3 +331,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .out-menu button:hover, .out-menu button:focus-visible { background: rgba(247, 243, 234, .08); outline: none; }
 .out-menu .om-note { margin: 6px 10px 4px; font-size: 12px; color: var(--soft); }
 .sv-btn.bt-btn svg { width: 20px; height: 20px; }
+
+/* The name glows: a slow breath of the playing show's colour, warmer at its peak */
+@keyframes afterglow {
+  0%, 100% { color: var(--ink); text-shadow: 0 0 2px rgba(247, 243, 234, .2), 0 0 6px color-mix(in srgb, var(--show) 30%, transparent), 0 0 0 transparent, 0 0 0 transparent, 0 0 0 transparent, 0 0 0 transparent; }
+  50% { color: #fff8ec; text-shadow: 0 0 3px #fff, 0 0 10px var(--show), 0 0 22px var(--show), 0 0 40px color-mix(in srgb, var(--show) 60%, var(--amber)), 0 0 70px var(--amber), 0 0 110px color-mix(in srgb, var(--amber) 60%, transparent); }
+}
+.brand { animation: afterglow 4.5s ease-in-out infinite; }
+.beat .brand { animation-duration: 2.2s; }
+@media (prefers-reduced-motion: reduce) {
+  .brand { animation: none; text-shadow: 0 0 14px color-mix(in srgb, var(--show) 55%, transparent); }
+}

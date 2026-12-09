@@ -1,4 +1,4 @@
-# Afterglow Vibing
+# Afterglowing
 
 This fork is set up as a personal player for weekly progressive house and trance radio shows, with phone alerts when a new episode comes out.
 It's built on the Podigee Podcast Player below.
