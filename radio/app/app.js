@@ -159,6 +159,7 @@ function select(ep, { autoplay = false, fromAlert = false } = {}) {
   els.nowResume.hidden = !(pos && pos.t > 30 && (!pos.d || pos.t / pos.d < 0.97))
   if (!els.nowResume.hidden) els.nowResume.textContent = `Picks up where you left off · ${fmtTime(pos.t)}`
   mountPlayer(ep, s, autoplay)
+  setDeckEpisode(ep)
   render()
 }
 
@@ -235,6 +236,7 @@ function watchPlayer({ seekTo = 0, autoplay = false } = {}) {
     if (!audio) { if (Date.now() - started > 20000) clearInterval(positionTimer); return }
     if (hookedAudio !== audio) {
       hookedAudio = audio
+      attachDeck(audio)
       if (seekTo) { try { app.player.setCurrentTime(seekTo) } catch { /* not ready for seeking */ } }
       audio.addEventListener('play', () => {
         els.nowLabel.textContent = 'Now playing'
@@ -258,6 +260,224 @@ function watchPlayer({ seekTo = 0, autoplay = false } = {}) {
     }
   }, 1000)
 }
+
+
+// ---------- Player deck: big controls, track-by-track timeline ----------
+const D = {
+  deck: $('deck'), timeline: $('timeline'), rail: $('rail'), fill: $('fill'), marks: $('marks'), knob: $('knob'), bubble: $('bubble'),
+  el: $('t-el'), rem: $('t-rem'), segLabel: $('seg-label'), nowTrack: $('now-track'),
+  prev: $('prev'), back: $('back'), toggle: $('toggle'), fwd: $('fwd'), next: $('next'), prevLabel: $('prev-label'), nextLabel: $('next-label'),
+  speed: $('speed'), tlToggle: $('tl-toggle'), epLink: $('ep-link'), tracklist: $('tracklist'),
+}
+const SECTION = 600 // seconds per section when a show publishes no track times
+const SPEEDS = [1, 1.25, 1.5, 2, 0.75]
+let segs = { kind: 'none', items: [] } // items: [{ start, title }]
+let untimed = []
+let dragT = null
+
+const toSec = (str) => str.split(':').map(Number).reduce((a, n) => a * 60 + n, 0)
+
+// Read a tracklist out of the show notes. Timed lines ("00:05:00 Artist - Title")
+// become track markers; numbered lines without times are listed only.
+function parseTracklist(desc, duration) {
+  const timed = []
+  const plain = []
+  for (const line of String(desc || '').split('\n')) {
+    const m = line.match(/^\s*(?:\d{1,3}[.)]\s*)?\[?((?:\d{1,2}:)?\d{1,2}:\d{2})\]?\s*[-–—:|]?\s*(.{2,})$/)
+    if (m) { timed.push({ start: toSec(m[1]), title: m[2].trim() }); continue }
+    const n = line.match(/^\s*\d{1,3}[.)]\s+(.{2,})$/)
+    if (n) plain.push(n[1].trim())
+  }
+  const ordered = timed.every((t, i) => i === 0 || t.start > timed[i - 1].start)
+  const fits = !duration || timed.every((t) => t.start < duration + 60)
+  return { timed: timed.length >= 3 && ordered && fits ? timed : [], plain }
+}
+
+function duration() {
+  const app = podigeeApp()
+  const d = app && Number.isFinite(app.player.media.duration) ? app.player.media.duration : 0
+  return d || current?.duration || 0
+}
+function position() {
+  if (dragT != null) return dragT
+  const app = podigeeApp()
+  if (!app) return resumeAt(current?.id) || 0
+  const p = app.player
+  return p.media.src ? p.media.currentTime : p.currentTimeInSeconds || resumeAt(current?.id) || 0
+}
+
+function setDeckEpisode(ep) {
+  const { timed, plain } = parseTracklist(ep.description, ep.duration)
+  untimed = plain
+  if (timed.length) segs = { kind: 'track', items: timed[0].start > 0 ? [{ start: 0, title: 'Intro' }, ...timed] : timed }
+  else if ((ep.duration || 0) > SECTION * 2) segs = { kind: 'section', items: Array.from({ length: Math.ceil(ep.duration / SECTION) }, (_, i) => ({ start: i * SECTION, title: '' })) }
+  else segs = { kind: 'none', items: [] }
+  const word = segs.kind === 'track' ? 'track' : 'section'
+  D.prev.setAttribute('aria-label', `Previous ${word}`); D.next.setAttribute('aria-label', `Next ${word}`)
+  D.prevLabel.textContent = D.nextLabel.textContent = segs.kind === 'track' ? 'Track' : segs.kind === 'section' ? '10 min' : ''
+  D.prev.hidden = D.next.hidden = segs.kind === 'none'
+  D.epLink.hidden = !safeUrl(ep.link) || !/^https:/.test(ep.link)
+  if (!D.epLink.hidden) D.epLink.href = ep.link
+  // Tracklist panel
+  D.tlToggle.hidden = !(segs.kind === 'track' || plain.length)
+  D.tracklist.hidden = true; D.tlToggle.setAttribute('aria-expanded', 'false')
+  if (segs.kind === 'track') {
+    D.tracklist.innerHTML = segs.items.map((t, i) => `<li><button type="button" data-seek="${t.start}" data-i="${i}"><span class="tt">${esc(fmtTime(t.start))}</span><span>${esc(t.title)}</span></button></li>`).join('')
+  } else if (plain.length) {
+    D.tracklist.innerHTML = `<li class="note">This show doesn't publish track times, so these can't be jumped to.</li>` +
+      plain.map((t, i) => `<li><div class="row"><span class="tt">${i + 1}</span><span>${esc(t)}</span></div></li>`).join('')
+  } else D.tracklist.innerHTML = ''
+  renderMarks()
+  updateDeck()
+}
+
+function renderMarks() {
+  const d = duration()
+  if (!d || segs.items.length < 2) { D.marks.innerHTML = ''; return }
+  D.marks.innerHTML = segs.items.slice(1).filter((t) => t.start < d).map((t) => `<i style="left:${(t.start / d) * 100}%"></i>`).join('') + '<b></b>'
+}
+
+function segIndex(t) {
+  let i = -1
+  for (let k = 0; k < segs.items.length; k++) if (segs.items[k].start <= t + 0.5) i = k
+  return i
+}
+
+function updateDeck() {
+  const t = position(), d = duration()
+  const pct = d ? Math.min(100, (t / d) * 100) : 0
+  D.fill.style.width = `${pct}%`
+  D.knob.style.left = `${pct}%`
+  D.el.textContent = fmtTime(t)
+  D.rem.textContent = d ? `−${fmtTime(Math.max(0, d - t))}` : ''
+  D.timeline.setAttribute('aria-valuemax', String(Math.round(d)))
+  D.timeline.setAttribute('aria-valuenow', String(Math.round(t)))
+  D.timeline.setAttribute('aria-valuetext', `${fmtTime(t)} of ${fmtTime(d)}`)
+  const i = segIndex(t)
+  const seg = segs.items[i]
+  if (segs.kind === 'track' && seg) {
+    D.segLabel.textContent = `Track ${i + 1} of ${segs.items.length}`
+    D.nowTrack.hidden = false; D.nowTrack.textContent = seg.title
+  } else if (segs.kind === 'section' && seg) {
+    D.segLabel.textContent = `Section ${i + 1} of ${segs.items.length}`
+    D.nowTrack.hidden = true
+  } else { D.segLabel.textContent = ''; D.nowTrack.hidden = true }
+  // highlight the current segment on the rail
+  const band = D.marks.querySelector('b')
+  if (band && seg && d) {
+    const end = segs.items[i + 1] ? segs.items[i + 1].start : d
+    band.style.left = `${(seg.start / d) * 100}%`; band.style.width = `${((end - seg.start) / d) * 100}%`
+  }
+  D.next.disabled = !(segs.items[i + 1] && segs.items[i + 1].start < (d || Infinity))
+  D.prev.disabled = !(i > 0 || t > 3)
+  D.tracklist.querySelectorAll('button').forEach((b) => b.classList.toggle('on', Number(b.dataset.i) === i))
+}
+
+function seek(t) {
+  const app = podigeeApp()
+  if (!app) return
+  const d = duration()
+  t = Math.max(0, d ? Math.min(t, d - 1) : t)
+  app.player.setCurrentTime(t || 0.001)
+  updateDeck()
+}
+
+function setDeckState() {
+  const app = podigeeApp()
+  const a = app && app.player.media
+  const playing = !!a && !a.paused
+  D.deck.classList.toggle('is-playing', playing)
+  D.deck.classList.toggle('is-loading', playing && a.readyState < 3)
+  D.toggle.setAttribute('aria-label', playing ? 'Pause' : 'Play')
+}
+
+let deckAudio = null
+function attachDeck(audio) {
+  if (deckAudio === audio) return
+  deckAudio = audio
+  for (const ev of ['timeupdate', 'seeked']) audio.addEventListener(ev, updateDeck)
+  audio.addEventListener('durationchange', () => { renderMarks(); updateDeck() })
+  for (const ev of ['play', 'pause', 'waiting', 'playing', 'canplay', 'emptied', 'ended']) audio.addEventListener(ev, setDeckState)
+  audio.playbackRate = SPEEDS[Number(D.speed.dataset.i || 0)]
+  setDeckState(); renderMarks(); updateDeck()
+}
+
+D.toggle.addEventListener('click', () => {
+  const app = podigeeApp()
+  if (!app) return
+  if (app.player.media.paused) app.player.play(); else app.player.pause()
+  setDeckState()
+})
+D.back.addEventListener('click', () => seek(position() - 15))
+D.fwd.addEventListener('click', () => seek(position() + 30))
+D.prev.addEventListener('click', () => {
+  const t = position(), i = segIndex(t)
+  if (i < 0) return seek(0)
+  seek(t - segs.items[i].start > 3 ? segs.items[i].start : segs.items[Math.max(0, i - 1)].start)
+})
+D.next.addEventListener('click', () => {
+  const i = segIndex(position())
+  if (segs.items[i + 1]) seek(segs.items[i + 1].start)
+})
+D.speed.addEventListener('click', () => {
+  const i = (Number(D.speed.dataset.i || 0) + 1) % SPEEDS.length
+  D.speed.dataset.i = String(i)
+  D.speed.textContent = `${SPEEDS[i]}×`
+  const app = podigeeApp()
+  if (app) { app.options.currentPlaybackRate = SPEEDS[i]; app.player.media.playbackRate = SPEEDS[i] }
+})
+D.tlToggle.addEventListener('click', () => {
+  const open = D.tracklist.hidden
+  D.tracklist.hidden = !open
+  D.tlToggle.setAttribute('aria-expanded', String(open))
+  if (open) D.tracklist.querySelector('.on')?.scrollIntoView({ block: 'nearest' })
+})
+D.tracklist.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-seek]')
+  if (!b) return
+  seek(Number(b.dataset.seek))
+  const app = podigeeApp()
+  if (app && app.player.media.paused) app.player.play()
+})
+
+// Drag (or tap) anywhere on the timeline to move through the episode.
+function timeAt(clientX) {
+  const r = D.rail.getBoundingClientRect()
+  return Math.min(1, Math.max(0, (clientX - r.left) / r.width)) * duration()
+}
+function showBubble(t, clientX) {
+  const r = D.timeline.getBoundingClientRect()
+  const seg = segs.items[segIndex(t)]
+  D.bubble.hidden = false
+  D.bubble.textContent = segs.kind === 'track' && seg ? `${fmtTime(t)} · ${seg.title}` : fmtTime(t)
+  D.bubble.style.left = `${Math.min(r.width - 60, Math.max(60, clientX - r.left))}px`
+}
+D.timeline.addEventListener('pointerdown', (e) => {
+  if (!duration()) return
+  D.timeline.setPointerCapture(e.pointerId)
+  D.timeline.classList.add('dragging')
+  dragT = timeAt(e.clientX); showBubble(dragT, e.clientX); updateDeck()
+})
+D.timeline.addEventListener('pointermove', (e) => {
+  if (dragT == null) return
+  dragT = timeAt(e.clientX); showBubble(dragT, e.clientX); updateDeck()
+})
+const endDrag = (e, commit) => {
+  if (dragT == null) return
+  const t = dragT
+  dragT = null
+  D.timeline.classList.remove('dragging'); D.bubble.hidden = true
+  if (commit) seek(t); else updateDeck()
+}
+D.timeline.addEventListener('pointerup', (e) => endDrag(e, true))
+D.timeline.addEventListener('pointercancel', (e) => endDrag(e, false))
+D.timeline.addEventListener('keydown', (e) => {
+  const t = position()
+  const step = { ArrowLeft: -15, ArrowRight: 30, PageDown: -300, PageUp: 300 }[e.key]
+  if (step) { e.preventDefault(); seek(t + step) }
+  else if (e.key === 'Home') { e.preventDefault(); seek(0) }
+  else if (e.key === 'End') { e.preventDefault(); seek(duration() - 5) }
+})
 
 // ---------- Events ----------
 els.chips.addEventListener('click', (e) => {
