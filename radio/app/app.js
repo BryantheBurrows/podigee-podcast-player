@@ -1525,7 +1525,7 @@ function renderMix() {
     return `<li class="mix-item${MP.playing && MP.list === MIX.tracks && MP.i === n ? ' on' : ''}">
       <span class="mi-n">${n + 1}</span>
       <span class="mi-main"><span class="ct">${t.approx ? '≈ ' : ''}${esc(t.title)}</span><span class="cm">${t.ext ? `Your track · ${esc(t.ext.genre || 'preview')} · beat ${esc(t.bed?.mode || 'subtle')}` : `${esc(s?.name || '')} · ${esc(fmtTime(t.start))}`}${t.ext ? ' · 0:30 preview' : `–${esc(fmtTime(t.end))}`} ${bpmTag(f)}</span>${tagChips(t)}</span>
-      <span class="mi-acts"><button class="del" type="button" data-mixdel="${n}" aria-label="Remove ${esc(t.title)} from the mix">Remove</button><button class="del never" type="button" data-never="${n}" aria-haspopup="true" aria-label="Never add tracks like ${esc(t.title)}">Never</button></span>
+      <span class="mi-acts"><button class="del" type="button" data-mixdel="${n}" aria-label="Remove ${esc(t.title)} from the mix">Remove</button><button class="del never" type="button" data-never="${n}" aria-haspopup="true" aria-label="Never add tracks like ${esc(t.title)}">Never</button><button class="del spot" type="button" data-spot="${n}" aria-label="Add ${esc(t.title)} to Spotify">Spotify</button></span>
     </li>`
   }).join('') || '<li class="mix-empty">Add tracks with the Mix me up button while you listen.</li>'
   const n = MIX.tracks.length
@@ -3820,3 +3820,19 @@ $('sv-style').addEventListener('click', () => {
   tripStop(); tripStart(); tripApplyMode(); wakeStage()
   toast(LOOK.v === 'milk' ? 'MilkDrop visuals (projectM-style presets)' : 'Artistic visuals')
 })
+
+// Visible Spotify buttons: main player, stage, mix window, every Mix Me Up track
+$('spot-add').addEventListener('click', () => { const t = mixTrackNow(); if (t) spotifyAdd([t]); else toast('Play a track first') })
+$('sv-spotify').addEventListener('click', () => { const t = mixTrackNow(); if (t) spotifyAdd([t]); else toast('Play a track first') })
+$('mix-spotify').addEventListener('click', () => { if (!MIX.tracks.length) { toast('Add some tracks to Mix Me Up first'); return } spotifyAdd(MIX.tracks.slice(), 'Mix Me Up') })
+$('mix-list').addEventListener('click', (e) => { const b = e.target.closest('[data-spot]'); if (b) spotifyAdd([MIX.tracks[Number(b.dataset.spot)]]) })
+$('mw-spotify').addEventListener('click', (e) => {
+  const m = $('mw-pl-menu')
+  if (!m.hidden && m.querySelector('[data-spotifymix]') && !m.querySelector('[data-addpl]')) { m.hidden = true; return }
+  m.innerHTML = `<p class="om-title">Spotify</p><button type="button" role="menuitem" data-spotify="1">Add this track to Spotify</button><button type="button" role="menuitem" data-spotifymix="1">Save the whole mix to Spotify</button>${spotId() ? '<button type="button" role="menuitem" data-spotreset="1">Change Spotify app…</button>' : ''}`
+  m.hidden = false
+  const r = e.currentTarget.getBoundingClientRect()
+  m.style.top = `${r.bottom + 8}px`; m.style.left = `${Math.max(12, Math.min(innerWidth - m.offsetWidth - 12, r.right - m.offsetWidth))}px`
+  m.querySelector('button')?.focus()
+})
+$('mw-pl-menu').addEventListener('click', (e) => { if (e.target.closest('[data-spotreset]')) { $('mw-pl-menu').hidden = true; spotDialog({ ids: [], mixName: '' }) } })

@@ -749,3 +749,9 @@ html.tv .mix-fab { right: 40px; bottom: 40px; }
 .mw-card .quote i { font-style: normal; }
 .mw-card .quote small { font: 600 clamp(12px, 1.2vw, 17px)/1.4 var(--f-data); letter-spacing: .08em; text-transform: uppercase; color: rgba(247, 243, 234, .7); }
 .sp-uri { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .sp-uri code { font: 600 13px/1.4 var(--f-data); padding: 6px 10px; border-radius: 8px; background: rgba(247, 243, 234, .08); word-break: break-all; }
+
+/* Spotify buttons */
+.spot-tile svg, .spot-btn svg, .spot-setting svg { color: #1ed760; }
+.spot-setting { display: inline-flex; align-items: center; gap: 6px; }
+.spot-setting svg { width: 18px; height: 18px; }
+.del.spot { color: #1ed760; }
