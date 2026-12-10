@@ -227,10 +227,15 @@
 </button>
 <div class="mixwin" id="mixwin" role="dialog" aria-modal="true" aria-labelledby="mw-title" hidden>
   <canvas class="mw-art" id="mw-art" aria-hidden="true"></canvas>
+  <video class="mw-film" id="mw-film" muted playsinline preload="none" aria-hidden="true"></video>
+  <div class="mw-grain" aria-hidden="true"></div>
   <div class="mw-shade" aria-hidden="true"></div>
+  <div class="mw-card" id="mw-card" aria-hidden="true"></div>
+  <p class="mw-credit" id="mw-credit"></p>
   <div class="mw-top">
     <button class="sv-btn" id="mw-close" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Back</span></button>
     <div class="sv-top-right">
+      <button class="sv-btn nv-btn" id="mw-nouvelle" type="button" role="switch" aria-checked="false" aria-label="New Wave film moments"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4" stroke="currentColor" stroke-width="2"/></svg><span>New Wave</span></button>
       <button class="sv-btn" id="mw-addpl" type="button" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 11h10M4 16h6M17 13v8M13 17h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Add to playlist</span></button>
       <button class="sv-btn" id="mw-save" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Save to device</span></button>
       <button class="sv-btn" id="mw-share" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="19" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4" stroke="currentColor" stroke-width="2"/></svg><span>Share</span></button>
@@ -248,6 +253,10 @@
       <button class="sv-c" id="mw-prev" type="button" aria-label="Previous track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M19 5.5v13L9 12z" fill="currentColor"/></svg></button>
       <button class="sv-c big" id="mw-toggle" type="button" aria-label="Pause"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg><svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></button>
       <button class="sv-c" id="mw-next" type="button" aria-label="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M5 5.5v13L15 12z" fill="currentColor"/></svg></button>
+      <span class="mw-modes" role="group" aria-label="Mix energy">
+        <button class="sv-btn mode-btn power" id="mw-power" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="currentColor"/></svg><span>Power</span></button>
+        <button class="sv-btn mode-btn chill" id="mw-chill" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M4.5 6.5l15 11M19.5 6.5l-15 11M9 3.5l3 2.5 3-2.5M9 20.5l3-2.5 3 2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Chill</span></button>
+      </span>
       <button class="sv-btn" id="mw-tracks" type="button" aria-expanded="false" aria-controls="mw-list-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="4.5" cy="6" r="1.4" fill="currentColor"/><circle cx="4.5" cy="12" r="1.4" fill="currentColor"/><circle cx="4.5" cy="18" r="1.4" fill="currentColor"/></svg><span>Tracks</span></button>
     </div>
   </div>

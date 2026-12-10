@@ -2608,6 +2608,7 @@ function openMixWindow(given) {
   $('mw-toggle').focus({ preventScroll: true })
 }
 function closeMixWindow() {
+  nouvelleStop()
   MW.open = false
   $('mixwin').hidden = true; $('mw-pl-menu').hidden = true
   document.documentElement.style.overflow = ''
@@ -2629,8 +2630,8 @@ function renderMW(first) {
   const total = list.reduce((a, x) => a + segLen(x), 0)
   $('mw-total').textContent = fmtTime(total)
   $('mw-progress').innerHTML = list.map((x, n) => `<span class="mbs${n < i ? ' done' : n === i ? ' now' : ''}" style="flex-grow:${segLen(x).toFixed(1)}"><i></i></span>`).join('')
-  $('mw-list').innerHTML = list.map((x, n) => `<li><button type="button" class="${n === i ? 'on' : ''}" data-mwjump="${n}"><span class="tt">${n === i ? '<span class="dj-eq" aria-label="playing"><i></i><i></i><i></i></span>' : n + 1}</span><span><span class="ct">${x.approx ? '≈ ' : ''}${esc(x.title)}</span><span class="cm">${esc(mwShowName(x))}</span></span></button></li>`).join('')
-  if (t.id !== MW.curId) { const firstArt = !MW.curId || first; MW.curId = t.id; artMorphTo(t, firstArt ? 0 : (MP.lastFade || 1.6)) }
+  $('mw-list').innerHTML = list.map((x, n) => `<li><button type="button" class="${n === i ? 'on' : ''}" data-mwjump="${n}"><span class="tt">${n === i ? '<span class="dj-eq" aria-label="playing"><i></i><i></i><i></i></span>' : n + 1}</span><span><span class="ct">${x.approx ? '≈ ' : ''}${esc(x.title)}</span><span class="cm">${x.sub ? `<b class="sub-tag ${x.sub}">${x.sub === 'power' ? 'Power' : 'Chill'}</b> ` : ''}${esc(mwShowName(x))}</span></span></button></li>`).join('')
+  if (t.id !== MW.curId) { const firstArt = !MW.curId || first; MW.curId = t.id; artMorphTo(t, firstArt ? 0 : (MP.lastFade || 1.6)); if (!firstArt && NV.on) nouvelle(t, MP.lastFade || 1.6) }
 }
 function mwProgress(inTrack) {
   const list = MP.list, t = list[MP.i]; if (!t) return
@@ -2838,10 +2839,120 @@ function artFrame(ts) {
     for (let i = 0; i < slices; i++) { const off = Math.sin(i * 1.7 + time * 9) * s * W * 0.06; if (Math.abs(off) > 1) g.drawImage(c, 0, i * sh, W, sh, off, i * sh, W, sh) }
     g.restore()
   }
-  c.style.filter = s > 0.02 ? `hue-rotate(${Math.round(s * 160)}deg) saturate(${(1 + s * 0.8).toFixed(2)})` : ''
+  c.style.filter = NV.active ? 'grayscale(1) contrast(1.7) brightness(.92)' : s > 0.02 ? `hue-rotate(${Math.round(s * 160)}deg) saturate(${(1 + s * 0.8).toFixed(2)})` : ''
   $('mixwin').classList.toggle('light-art', (B.light && !ART.from) || false)
   ART.raf = requestAnimationFrame(artFrame)
 }
 function artStart() { if (!ART.raf) ART.raf = requestAnimationFrame(artFrame) }
 function artStop() { if (ART.raf) cancelAnimationFrame(ART.raf); ART.raf = 0 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && MW.open) artStart() })
+
+// ---------- New Wave: film moments and a 60s Paris cinema look at each transition ----------
+// Only films that are public domain in Europe and the US (every author died more
+// than 70 years ago), streamed from the Internet Archive, muted and credited.
+const FILMS = [
+  { id: 'Levoyagedanslalune', file: 'Le_voyage_dans_la_lune_A_trip_to_the_moon__Georges_Mlis_1902_512kb.mp4', credit: 'Le Voyage dans la Lune — Georges Méliès, 1902 · Internet Archive, CC BY-NC-SA copy' },
+  { id: 'FilmsLumiere1', file: 'Films Lumiere 1.mp4', credit: 'Films Lumière — Louis & Auguste Lumière, 1895–1897 · public domain, Internet Archive' },
+  { id: 'FilmsLumiere2', file: 'Films Lumiere 2.mp4', credit: 'Films Lumière — Louis & Auguste Lumière, 1895–1897 · public domain, Internet Archive' },
+]
+const NV = { on: store.read('nouvelle', false), active: false, timers: [], film: null }
+const nvLater = (fn, ms) => NV.timers.push(setTimeout(fn, ms))
+function nouvelleStop() {
+  NV.timers.forEach(clearTimeout); NV.timers = []; NV.active = false
+  const v = $('mw-film'); v.classList.remove('show'); try { v.pause() } catch { /* none */ }
+  $('mixwin').classList.remove('nouvelle', 'cut'); $('mw-card').classList.remove('show'); $('mw-credit').classList.remove('show')
+}
+function nouvelle(track, secs) {
+  nouvelleStop()
+  NV.active = true
+  const win = $('mixwin'); win.classList.add('nouvelle')
+  // jump cuts
+  ;[0, 280, 620].forEach((ms) => { nvLater(() => win.classList.add('cut'), ms); nvLater(() => win.classList.remove('cut'), ms + 90) })
+  // title card: the next track, Godard-style colours
+  const words = track.title.replace(/\s*\[[^\]]*\]\s*$/, '').replace(/\s*\(.*?\)\s*/g, ' ').trim().split(/\s+/).slice(0, 8)
+  const cols = ['#e2382c', '#f3ece0', '#2f5bd3']
+  $('mw-card').innerHTML = `<span>${words.map((w, i) => `<b style="color:${cols[i % 3]}">${esc(w.toUpperCase())}</b>`).join(' ')}</span>`
+  nvLater(() => $('mw-card').classList.add('show'), 700)
+  nvLater(() => $('mw-card').classList.remove('show'), 2300)
+  // a moment from a public-domain film, dissolved into the art
+  const f = FILMS[hashNum(track.id) % FILMS.length]
+  const v = $('mw-film'), url = `https://archive.org/download/${f.id}/${encodeURIComponent(f.file)}`
+  const start = () => {
+    const d = Number.isFinite(v.duration) ? v.duration : 300
+    try { v.currentTime = d * (0.05 + (hashNum(track.id + 'f') % 850) / 1000) } catch { /* not seekable yet */ }
+    v.play().then(() => { v.classList.add('show'); $('mw-credit').textContent = f.credit; $('mw-credit').classList.add('show') }).catch(() => {})
+  }
+  if (NV.film !== url) { NV.film = url; v.src = url; v.preload = 'metadata'; v.addEventListener('loadedmetadata', start, { once: true }) } else start()
+  const hold = Math.max(5, Math.min(14, secs + 4)) * 1000
+  nvLater(() => { v.classList.remove('show'); $('mw-credit').classList.remove('show') }, hold)
+  nvLater(() => { try { v.pause() } catch { /* none */ } NV.active = false; win.classList.remove('nouvelle') }, hold + 1200)
+}
+function setNouvelle(on) {
+  NV.on = on; store.write('nouvelle', on)
+  $('mw-nouvelle').setAttribute('aria-checked', String(on))
+  if (!on) nouvelleStop()
+  else if (MW.open) { const t = MP.list[MP.i]; if (t) nouvelle(t, 3) }
+}
+$('mw-nouvelle').addEventListener('click', () => { setNouvelle(!NV.on); toast(NV.on ? 'New Wave on: film moments and a 60s cinema look at every transition' : 'New Wave off') })
+$('mw-nouvelle').setAttribute('aria-checked', String(NV.on))
+
+// ---------- Power and Chill: sub harder or calmer tracks into what's coming up ----------
+// Power picks the hardest-driving tracks (strongest kicks, fastest tempo) with quick 4 s blends;
+// Chill picks the softest, slowest ones with long 16 s blends to cool down. Turning a mode off,
+// or switching to the other, takes its unplayed tracks back out.
+const MODE = { on: null, busy: false }
+const MODE_N = 3
+function modeClear(kind) {
+  const list = MP.list
+  for (let n = list.length - 1; n > MP.i; n--) if (list[n].sub && (!kind || list[n].sub === kind)) list.splice(n, 1)
+}
+async function modePicks(kind) {
+  const list = MP.list
+  const seen = new Set(list.map(songKey)), ids = new Set(list.map((t) => t.id))
+  const pool = allTracks().filter((t) => epOf(t)?.beats && !t.moment && !/^(?:track|id)\s*\d*$/i.test(t.title.trim()) && t.title.length > 6 && !ids.has(t.id) && !seen.has(songKey(t)))
+  // tracks from episodes with beat maps only — they're the ones whose energy we actually know
+  const cand = pool.sort((a, b) => hashNum(a.id + kind) - hashNum(b.id + kind)).slice(0, 360)
+  await Promise.all(cand.map(features))
+  const score = (t) => {
+    const f = MIX.feats.get(t.id); if (!f) return null
+    const bpm = f.bpm || 128
+    const s = kind === 'power' ? f.energy * 3 + Math.max(0, bpm - 126) / 10 : (0.6 - f.energy) * 3 + Math.max(0, 128 - bpm) / 10
+    return s + genreScore(t) * 0.25 - (t.approx ? 0.2 : 0)
+  }
+  const ranked = cand.map((t) => [score(t), t]).filter((x) => x[0] != null).sort((a, b) => b[0] - a[0])
+  const out = [], eps = new Set()
+  for (const [, t] of ranked) { if (eps.has(t.ep) || seen.has(songKey(t))) continue; eps.add(t.ep); seen.add(songKey(t)); out.push(t); if (out.length >= MODE_N) break }
+  return out
+}
+function modeButtons() {
+  $('mw-power').setAttribute('aria-pressed', String(MODE.on === 'power'))
+  $('mw-chill').setAttribute('aria-pressed', String(MODE.on === 'chill'))
+  $('mixwin').classList.toggle('mode-power', MODE.on === 'power')
+  $('mixwin').classList.toggle('mode-chill', MODE.on === 'chill')
+}
+async function setMode(kind) {
+  if (MODE.busy) return
+  if (!MP.playing || !MP.list.length) { toast('Start the mix first, then switch the energy.'); return }
+  const turnOn = MODE.on !== kind
+  MODE.busy = true
+  modeClear()
+  MODE.on = turnOn ? kind : null
+  modeButtons()
+  if (turnOn) {
+    toast(kind === 'power' ? 'Power mode: finding hard-driving tracks…' : 'Chill mode: finding tracks to cool down with…')
+    const picks = await modePicks(kind)
+    if (MODE.on !== kind) { MODE.busy = false; return }
+    if (!picks.length) { toast('No beat-mapped tracks to sub in yet — try again after the next update.'); MODE.on = null; modeButtons() }
+    else {
+      const subs = picks.map((t) => ({ ...t, sub: kind, xf: kind === 'power' ? 4 : 16 }))
+      MP.list.splice(MP.i + 1, 0, ...subs)
+      const bpms = picks.map((t) => MIX.feats.get(t.id)?.bpm).filter(Boolean)
+      toast(`${kind === 'power' ? 'Power' : 'Chill'}: ${subs.length} tracks up next${bpms.length ? ` (~${Math.min(...bpms)}–${Math.max(...bpms)} BPM)` : ''}`)
+    }
+  } else toast(kind === 'power' ? 'Power off — back to your mix' : 'Chill off — back to your mix')
+  if (MP.list === MIX.tracks) saveMix()
+  MODE.busy = false
+  renderMW(); renderMixBar()
+}
+$('mw-power').addEventListener('click', () => setMode('power'))
+$('mw-chill').addEventListener('click', () => setMode('chill'))
