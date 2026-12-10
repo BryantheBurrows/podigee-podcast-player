@@ -2637,6 +2637,7 @@ function renderMW(first) {
 }
 function mwProgress(inTrack) {
   const list = MP.list, t = list[MP.i]; if (!t) return
+  MW.prog = inTrack / segLen(t)
   const cur = $('mw-progress').children[MP.i]
   if (cur) cur.firstElementChild.style.width = `${Math.max(0, Math.min(100, (inTrack / segLen(t)) * 100))}%`
   const before = list.slice(0, MP.i).reduce((a, x) => a + segLen(x), 0)
@@ -2737,7 +2738,6 @@ $('mwsave-dlg').addEventListener('close', async () => {
 // beat. When the mix moves on, shapes morph into the next composition while the
 // canvas swirls, mirrors into a kaleidoscope, slices and shifts hue, then settles.
 const ART = { c: $('mw-art'), g: null, raf: 0, from: null, to: null, t0: 0, dur: 0, k: 0, h: 0, w: 0, h2: 0 }
-const KINDS = ['circle', 'ring', 'half', 'bar', 'arc', 'tri', 'line', 'dots']
 function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
 function hexRgb(h) { const n = parseInt(String(h).replace('#', ''), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255] }
 function rotHue([r, g, b], deg) {
@@ -2745,42 +2745,136 @@ function rotHue([r, g, b], deg) {
   const m = [0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928, 0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.14, 0.072 - c * 0.072 - s * 0.283, 0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072]
   return [r * m[0] + g * m[1] + b * m[2], r * m[3] + g * m[4] + b * m[5], r * m[6] + g * m[7] + b * m[8]].map((v) => Math.max(0, Math.min(255, v)))
 }
-function compFor(t) {
-  const R = rng(hashNum(t.id))
-  const show = t.ext ? '#e2523a' : (showsById.get(t.show)?.color || '#b9a6f2')
-  const base = hexRgb(show)
-  const pal = [base, rotHue(base, 180), hexRgb('#f7b733'), hexRgb('#f3ece0'), hexRgb('#22b3b5'), rotHue(base, 60), hexRgb('#e2523a')]
-  const light = R() < 0.22
-  const bg = light ? hexRgb('#efe7d8') : (R() < 0.5 ? hexRgb('#14171a') : rotHue([20, 24, 40], R() * 360))
-  const n = 9 + Math.floor(R() * 6)
-  const shapes = Array.from({ length: n }, (_, i) => ({
-    kind: KINDS[Math.floor(R() * KINDS.length)],
-    x: 0.08 + R() * 0.84, y: 0.06 + R() * 0.64, r: (i === 0 ? 0.28 : 0.04) + R() * (i === 0 ? 0.12 : 0.18),
-    rot: R() * Math.PI * 2, spin: (R() - 0.5) * 0.25, col: pal[Math.floor(R() * pal.length)].slice(), a: 0.75 + R() * 0.25,
-    beat: R() < 0.5 ? 'k' : 'h', w: 0.006 + R() * 0.02,
-  }))
-  return { bg, shapes, light }
-}
 const lerp = (a, b, x) => a + (b - a) * x
 const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2)
-function drawShape(g, s, W, H, k, h, time, alpha) {
-  const M = Math.min(W, H)
-  const pulse = 1 + (s.beat === 'k' ? k * 0.12 : h * 0.08)
-  const x = s.x * W, y = s.y * H, r = s.r * M * pulse
-  g.save(); g.translate(x, y); g.rotate(s.rot + time * s.spin)
-  g.globalAlpha = Math.max(0, Math.min(1, s.a * alpha))
-  const col = `rgb(${s.col.map((v) => Math.round(v)).join(',')})`
-  g.fillStyle = col; g.strokeStyle = col; g.lineWidth = Math.max(1.5, s.w * M * (1 + k * 0.6)); g.lineCap = 'round'
-  g.beginPath()
-  switch (s.kind) {
-    case 'circle': g.arc(0, 0, r, 0, Math.PI * 2); g.fill(); break
-    case 'ring': g.arc(0, 0, r, 0, Math.PI * 2); g.stroke(); break
-    case 'half': g.arc(0, 0, r, 0, Math.PI); g.closePath(); g.fill(); break
-    case 'bar': g.rect(-r * 1.4, -r * 0.16, r * 2.8, r * 0.32); g.fill(); break
-    case 'arc': g.arc(0, 0, r, 0, Math.PI * (0.6 + h * 0.6)); g.stroke(); break
-    case 'tri': g.moveTo(0, -r); g.lineTo(r * 0.87, r * 0.5); g.lineTo(-r * 0.87, r * 0.5); g.closePath(); g.fill(); break
-    case 'line': g.moveTo(-r * 1.6, 0); g.lineTo(r * 1.6, 0); g.stroke(); break
-    case 'dots': for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) { g.moveTo(-r + i * r * 0.5 + r * 0.06, -r + j * r * 0.5); g.arc(-r + i * r * 0.5, -r + j * r * 0.5, r * 0.06 * pulse, 0, Math.PI * 2) } g.fill(); break
+// Five progressive scenes, picked per track: aurora ribbons, a tunnel of rings,
+// a breathing mandala, a flow field of light and a sunrise horizon. Each one
+// builds as the track goes on (more layers, faster motion, brighter light) and
+// pushes on every kick.
+const STYLES = ['ribbons', 'tunnel', 'bloom', 'flow', 'horizon']
+const PALETTES = [
+  ['#ff7a59', '#ffb36b', '#ffd29a', '#6b4cff', '#160d2e'], // sunrise
+  ['#00c2d1', '#3a86ff', '#8338ec', '#ff006e', '#050816'], // deep ocean
+  ['#2de2a6', '#00b3ff', '#a066ff', '#f9f871', '#04101a'], // aurora
+  ['#ff3d68', '#ff9a3c', '#ffd166', '#7b2cbf', '#12060f'], // ember
+  ['#ff6fb5', '#b388ff', '#5ad1ff', '#ffe29a', '#0d0a1f'], // dusk
+  ['#7cffcb', '#4facfe', '#f093fb', '#ffffff', '#07121c'], // ice
+]
+const rgbStr = (c, a = 1) => `rgba(${c.map((v) => Math.round(v)).join(',')},${a})`
+function compFor(t) {
+  const R = rng(hashNum(t.id))
+  const style = STYLES[hashNum(t.id + 's') % STYLES.length]
+  const P = PALETTES[hashNum(t.id + 'p') % PALETTES.length].map(hexRgb)
+  const show = hexRgb(t.ext ? '#e2523a' : (showsById.get(t.show)?.color || '#b9a6f2'))
+  const pal = [show, P[0], P[1], P[2], P[3]]
+  const c = { style, pal, bg: P[4], R, dir: R() < 0.5 ? 1 : -1, sym: 6 + Math.floor(R() * 7), sides: [0, 4, 6, 3][Math.floor(R() * 4)], seed: R() * 100 }
+  c.ribbons = Array.from({ length: 7 }, (_, i) => ({ y: 0.2 + R() * 0.55, amp: 0.05 + R() * 0.12, f: 1.5 + R() * 3.5, sp: (0.2 + R() * 0.5) * c.dir, th: 0.02 + R() * 0.07, col: pal[i % pal.length], ph: R() * 6.28 }))
+  c.ridges = Array.from({ length: 4 }, (_, i) => ({ h: 0.12 + i * 0.07, seed: R() * 100, sp: 0.01 + i * 0.012 }))
+  c.parts = Array.from({ length: 420 }, () => ({ x: R(), y: R(), life: R(), col: pal[Math.floor(R() * pal.length)] }))
+  return c
+}
+function drawScene(g, C, W, H, time, k, h, prog, alpha) {
+  if (alpha <= 0.01) return
+  const M = Math.min(W, H), cx = W / 2, cy = H * 0.42
+  const build = 0.35 + 0.65 * prog // the scene grows through the track
+  g.save(); g.globalAlpha = alpha; g.globalCompositeOperation = 'lighter'
+  switch (C.style) {
+    case 'ribbons': {
+      const n = 3 + Math.round(build * 4)
+      for (let r = 0; r < n; r++) {
+        const R = C.ribbons[r]
+        const grad = g.createLinearGradient(0, 0, W, 0)
+        grad.addColorStop(0, rgbStr(R.col, 0)); grad.addColorStop(0.5, rgbStr(R.col, 0.22 + h * 0.12 + k * 0.08)); grad.addColorStop(1, rgbStr(R.col, 0))
+        g.fillStyle = grad; g.beginPath()
+        const yAt = (x) => R.y * H + Math.sin((x / W) * R.f * 6.28 + time * R.sp + R.ph) * R.amp * H * (1 + k * 0.5) + Math.sin((x / W) * R.f * 2.3 - time * R.sp * 1.3 + R.ph * 2) * R.amp * 0.45 * H
+        const th = R.th * H * (1.2 + build * 1.2 + k * 0.5)
+        for (let x = 0; x <= W + 1; x += W / 64) g.lineTo(x, yAt(x))
+        for (let x = W; x >= -1; x -= W / 64) g.lineTo(x, yAt(x) + th * (0.55 + 0.45 * Math.sin((x / W) * 3.1 + time * 0.4 + R.ph)))
+        g.closePath(); g.fill()
+      }
+      break
+    }
+    case 'tunnel': {
+      const n = 14 + Math.round(build * 12), speed = 0.06 + build * 0.1 + k * 0.04
+      g.lineCap = 'round'; g.lineJoin = 'round'
+      for (let i = 0; i < n; i++) {
+        const z = ((i / n) + time * speed) % 1, zz = z * z
+        const r = zz * M * 0.95 * (1 + k * 0.08)
+        g.strokeStyle = rgbStr(C.pal[i % C.pal.length], Math.min(1, z * 1.4) * 0.8)
+        g.lineWidth = 1 + zz * M * 0.012 * (1 + h)
+        g.beginPath()
+        const rot = time * 0.25 * C.dir + i * 0.18
+        if (!C.sides) g.arc(cx, cy, r, 0, Math.PI * 2)
+        else for (let s = 0; s <= C.sides; s++) { const a = rot + (s / C.sides) * Math.PI * 2; g[s ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * r, cy + Math.sin(a) * r) }
+        g.stroke()
+      }
+      break
+    }
+    case 'bloom': {
+      const layers = 3 + Math.round(build * 3), sym = C.sym
+      for (let l = 0; l < layers; l++) {
+        const rr = M * (0.07 + l * 0.065) * (1 + 0.08 * Math.sin(time * 0.6 + l) + k * 0.1)
+        g.fillStyle = rgbStr(C.pal[l % C.pal.length], (0.09 + h * 0.06) / (1 + l * 0.25))
+        g.strokeStyle = rgbStr(C.pal[(l + 2) % C.pal.length], 0.4)
+        g.lineWidth = 1 + l * 0.4
+        for (let s = 0; s < sym; s++) {
+          const a = (s / sym) * Math.PI * 2 + time * 0.08 * (l % 2 ? 1 : -1) * C.dir
+          g.save(); g.translate(cx, cy); g.rotate(a)
+          g.beginPath(); g.ellipse(rr, 0, rr * 0.9, rr * (0.22 + 0.12 * Math.sin(time + l)), 0, 0, Math.PI * 2); g.fill(); g.stroke()
+          g.restore()
+        }
+      }
+      const glow = g.createRadialGradient(cx, cy, 0, cx, cy, M * 0.22 * (1 + k * 0.4))
+      glow.addColorStop(0, rgbStr([255, 250, 240], 0.12 + k * 0.25)); glow.addColorStop(1, rgbStr([255, 250, 240], 0))
+      g.fillStyle = glow; g.fillRect(0, 0, W, H)
+      break
+    }
+    case 'flow': {
+      const n = Math.round(C.parts.length * (0.4 + build * 0.6)), sp = (0.0025 + k * 0.005) * (0.7 + build * 0.6)
+      g.lineWidth = Math.max(1.4, M * 0.006); g.lineCap = 'round'
+      for (let i = 0; i < n; i++) {
+        const p = C.parts[i]
+        const a = Math.sin(p.x * 3.1 + C.seed + time * 0.23) * 2.2 + Math.cos(p.y * 2.7 - time * 0.17 + C.seed) * 2.2 + Math.sin((p.x + p.y) * 6 + time * 0.4)
+        const nx = p.x + Math.cos(a) * sp * (H / W), ny = p.y + Math.sin(a) * sp
+        g.strokeStyle = rgbStr(p.col, 0.6 + h * 0.4)
+        g.beginPath(); g.moveTo(p.x * W, p.y * H); g.lineTo(nx * W, ny * H); g.stroke()
+        p.x = nx; p.y = ny; p.life -= 0.012
+        if (p.life <= 0 || p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) { p.x = C.R(); p.y = C.R(); p.life = 1 }
+      }
+      break
+    }
+    case 'horizon': {
+      g.globalCompositeOperation = 'source-over'
+      const sky = g.createLinearGradient(0, 0, 0, H * 0.62)
+      sky.addColorStop(0, rgbStr(C.bg)); sky.addColorStop(0.7, rgbStr(C.pal[4], 0.55)); sky.addColorStop(1, rgbStr(C.pal[1], 0.85))
+      g.fillStyle = sky; g.fillRect(0, 0, W, H * 0.62)
+      // the sun rises as the track builds, sliced by moving bars
+      const sr = M * (0.2 + k * 0.02), sy = H * (0.66 - build * 0.2)
+      const sun = g.createLinearGradient(0, sy - sr, 0, sy + sr)
+      sun.addColorStop(0, rgbStr(C.pal[3])); sun.addColorStop(1, rgbStr(C.pal[1]))
+      g.save(); g.beginPath(); g.arc(cx, sy, sr, 0, Math.PI * 2); g.clip()
+      g.fillStyle = sun; g.fillRect(cx - sr, sy - sr, sr * 2, sr * 2)
+      g.fillStyle = rgbStr(C.bg, 0.9)
+      for (let b = 0; b < 7; b++) { const f = (b / 7 + time * 0.04) % 1; g.fillRect(cx - sr, sy + f * sr, sr * 2, f * sr * 0.09 + 1) }
+      g.restore()
+      g.globalCompositeOperation = 'lighter'
+      const halo = g.createRadialGradient(cx, sy, sr * 0.8, cx, sy, sr * 2.6)
+      halo.addColorStop(0, rgbStr(C.pal[1], 0.25 + k * 0.3)); halo.addColorStop(1, rgbStr(C.pal[1], 0))
+      g.fillStyle = halo; g.fillRect(0, 0, W, H)
+      g.globalCompositeOperation = 'source-over'
+      // ridges drifting at different speeds
+      C.ridges.forEach((rg, i) => {
+        const base = H * (0.62 + i * 0.07)
+        g.fillStyle = rgbStr(C.pal[i % 2 ? 4 : 0].map((v, j) => lerp(v, C.bg[j], 0.55 + i * 0.1)))
+        g.beginPath(); g.moveTo(0, H)
+        for (let x = 0; x <= W + 1; x += W / 40) { const u = x / W + time * rg.sp * C.dir; g.lineTo(x, base - (Math.sin(u * 7 + rg.seed) * 0.5 + Math.sin(u * 17 + rg.seed * 2) * 0.25 + 0.6) * rg.h * H * 0.5) }
+        g.lineTo(W, H); g.closePath(); g.fill()
+      })
+      // light on the water
+      g.globalCompositeOperation = 'lighter'
+      for (let l = 0; l < 10; l++) { const y = H * 0.9 + l * H * 0.012, w = sr * 2 * (1 - l * 0.07); g.fillStyle = rgbStr(C.pal[1], 0.12 + h * 0.1); g.fillRect(cx - w / 2, y, w, 2) }
+      break
+    }
   }
   g.restore()
 }
@@ -2812,23 +2906,16 @@ function artFrame(ts) {
   if (ART.from && ART.dur) { x = Math.min(1, (ts - ART.t0) / ART.dur); if (x >= 1) ART.from = null }
   const e = ease(x), s = ART.from ? Math.sin(Math.PI * x) : 0 // s = how deep into the trip we are
   const A = ART.from || ART.to, B = ART.to
+  const prog = Math.max(0, Math.min(1, MW.prog || 0))
+  // background with a light trail, so motion leaves soft streaks
   const bg = A.bg.map((v, i) => lerp(v, B.bg[i], e))
-  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.setTransform(1, 0, 0, 1, 0, 0)
-  g.fillStyle = `rgb(${bg.map(Math.round).join(',')})`; g.fillRect(0, 0, W, H)
-  // swirl the whole composition during the dissolve
+  g.globalCompositeOperation = 'source-over'; g.setTransform(1, 0, 0, 1, 0, 0)
+  g.globalAlpha = (A.style === 'horizon' || B.style === 'horizon') ? 1 : 0.24 + ART.k * 0.1
+  g.fillStyle = rgbStr(bg); g.fillRect(0, 0, W, H); g.globalAlpha = 1
   g.save()
-  if (s > 0) { g.translate(W / 2, H / 2); g.rotate(s * 0.9 * (hashNum(B.shapes.length + '') % 2 ? 1 : -1)); g.scale(1 + s * 0.3, 1 + s * 0.3); g.translate(-W / 2, -H / 2) }
-  const n = Math.max(A.shapes.length, B.shapes.length)
-  for (let i = 0; i < n; i++) {
-    const a = A.shapes[i], b = B.shapes[i]
-    if (!ART.from) { if (b) drawShape(g, b, W, H, ART.k, ART.h, time, 1); continue }
-    if (a && b) {
-      const m = { ...b, x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e), r: lerp(a.r, b.r, e) * (1 + s * 0.4), rot: lerp(a.rot, b.rot, e) + s * 2, col: a.col.map((v, j) => lerp(v, b.col[j], e)), a: lerp(a.a, b.a, e), w: lerp(a.w, b.w, e) }
-      if (a.kind === b.kind) drawShape(g, m, W, H, ART.k, ART.h, time, 1)
-      else { drawShape(g, { ...m, kind: a.kind }, W, H, ART.k, ART.h, time, 1 - e); drawShape(g, m, W, H, ART.k, ART.h, time, e) }
-    } else if (a) drawShape(g, { ...a, r: a.r * (1 - e) }, W, H, ART.k, ART.h, time, 1 - e)
-    else if (b) drawShape(g, { ...b, r: b.r * e }, W, H, ART.k, ART.h, time, e)
-  }
+  if (s > 0) { g.translate(W / 2, H / 2); g.rotate(s * 0.9 * B.dir); g.scale(1 + s * 0.3, 1 + s * 0.3); g.translate(-W / 2, -H / 2) }
+  if (ART.from) drawScene(g, A, W, H, time, ART.k, ART.h, prog, 1 - e)
+  drawScene(g, B, W, H, time, ART.k, ART.h, ART.from ? 0 : prog, ART.from ? e : 1)
   g.restore()
   if (s > 0.02) {
     // kaleidoscope: mirrored, rotated copies of the frame blended by difference
@@ -2842,7 +2929,7 @@ function artFrame(ts) {
     g.restore()
   }
   c.style.filter = NV.active ? 'grayscale(1) contrast(1.7) brightness(.92)' : s > 0.02 ? `hue-rotate(${Math.round(s * 160)}deg) saturate(${(1 + s * 0.8).toFixed(2)})` : ''
-  $('mixwin').classList.toggle('light-art', (B.light && !ART.from) || false)
+  $('mixwin').classList.remove('light-art')
   ART.raf = requestAnimationFrame(artFrame)
 }
 function artStart() { if (!ART.raf) ART.raf = requestAnimationFrame(artFrame) }
