@@ -3801,6 +3801,16 @@ function spotDialog(pending) {
 $('sp-copy').addEventListener('click', () => { navigator.clipboard?.writeText(spotRedirect()).then(() => toast('Copied')).catch(() => {}) })
 async function spotifyReturn() {
   const q = new URLSearchParams(location.search)
+  // a link with ?spotify=<Client ID> sets this device up in one tap
+  const sid = q.get('spotify')
+  if (sid) {
+    history.replaceState(null, '', location.pathname)
+    if (/^[0-9a-f]{32}$/i.test(sid)) {
+      store.write('spotifyClientId', sid); store.write('spotifyToken', null)
+      toast('Spotify app saved on this device — tap any Spotify button to sign in')
+    } else toast('That Spotify link has an invalid Client ID')
+    return
+  }
   const code = q.get('code'), state = q.get('state'), err = q.get('error')
   if (!code && !err) return
   const pk = store.read('spotifyPkce', null)
