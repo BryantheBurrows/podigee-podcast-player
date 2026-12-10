@@ -3896,8 +3896,8 @@ $('out-tile').addEventListener('click', (e) => {
   const tile = e.currentTarget
   const cast = document.querySelector('.dock .cast-btn')
   const castOk = cast && !cast.dataset.never && castButtons.some((b) => !b.hidden)
-  popMenu(tile, (castOk ? item('tv', 'TV — Chromecast or AirPlay') : '') + item('bt', 'Bluetooth, AirPods or speaker'),
-    (k) => (k === 'tv' ? cast.click() : outputClick({ currentTarget: tile })))
+  popMenu(tile, item('mirror', 'TV with visuals (screen mirroring)') + (castOk ? item('tv', 'TV — sound only (Chromecast or AirPlay)') : '') + item('bt', 'Bluetooth, AirPods or speaker'),
+    (k) => (k === 'mirror' ? mirrorHelp() : k === 'tv' ? cast.click() : outputClick({ currentTarget: tile })))
 })
 
 // ---------- Mixer EQ: bass, mid and treble, like a DJ channel EQ ----------
@@ -4001,3 +4001,43 @@ document.addEventListener('click', (e) => { if ((EQ.g.b || EQ.g.m || EQ.g.t) && 
 }
 // the "warm-up → peak → cool-down" explainer only while the mix is empty
 new MutationObserver(() => { const sub = document.querySelector('#mix-section .crate-sub'); if (sub) sub.hidden = MIX.tracks.length > 0 }).observe($('mix-list'), { childList: true })
+
+// ---------- Visuals on the TV ----------
+// Casting and AirPlay send only the sound; the visuals are drawn on this device.
+// Mirroring the screen sends both, so: keep the screen awake while a visual
+// screen is up (the mirror would stop if the phone locks) and show how to mirror.
+const WAKE = { lock: null }
+async function wakeOn() {
+  if (!('wakeLock' in navigator) || WAKE.lock || document.hidden) return
+  try { WAKE.lock = await navigator.wakeLock.request('screen'); WAKE.lock.addEventListener('release', () => { WAKE.lock = null }) } catch { /* not allowed now */ }
+}
+function wakeOff() { try { WAKE.lock?.release() } catch { /* */ } WAKE.lock = null }
+const visualsUp = () => !SV.stage.hidden || MW.open
+new MutationObserver(() => (visualsUp() ? wakeOn() : wakeOff())).observe(SV.stage, { attributes: true, attributeFilter: ['hidden'] })
+new MutationObserver(() => (visualsUp() ? wakeOn() : wakeOff())).observe($('mixwin'), { attributes: true, attributeFilter: ['hidden', 'class'] })
+document.addEventListener('visibilitychange', () => { if (!document.hidden && visualsUp()) wakeOn() })
+function mirrorHelp() {
+  const ua = navigator.userAgent
+  const apple = /iPhone|iPad|iPod/.test(ua), mac = /Macintosh/.test(ua) && !('ontouchend' in document), android = /Android/.test(ua)
+  const steps = apple ? [
+    'Swipe down from the top-right corner to open Control Center.',
+    'Tap Screen Mirroring (the two overlapping rectangles) and choose your TV.',
+    'Come back here and open Stage view, or the mix window. Turn the phone sideways to fill the TV.',
+    'The screen stays on by itself while the visuals are up. Sound plays through the TV and soundbar.',
+  ] : mac ? [
+    'Click Control Center in the menu bar, then Screen Mirroring, and choose your TV.',
+    'Open Stage view here and press F for full screen.',
+  ] : android ? [
+    'Pull down the quick settings and tap Smart View / Cast / Screen cast (the name depends on the phone), then choose your TV.',
+    'Come back here, open Stage view and turn the phone sideways.',
+  ] : [
+    'In Chrome, open the ⋮ menu → Cast… → Sources → Cast tab, then choose your TV.',
+    'Open Stage view here and press F for full screen.',
+  ]
+  $('ch-title').textContent = 'Visuals on your TV'
+  $('ch-lead').textContent = 'Casting and AirPlay send only the music, because the visuals are drawn on this device. Mirroring your screen sends both.'
+  $('ch-steps').innerHTML = steps.map((x) => `<li>${esc(x)}</li>`).join('') +
+    `<li>Or open the site on the TV itself, in its web browser: <b>${esc(location.host + location.pathname.replace(/index\.html$/, ''))}tv</b> — the TV then draws the visuals.</li>`
+  $('cast-help').showModal()
+  $('cast-help').addEventListener('close', () => { $('ch-title').textContent = 'Can’t see your TV or speaker?' }, { once: true })
+}
