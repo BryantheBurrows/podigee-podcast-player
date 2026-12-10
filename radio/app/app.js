@@ -89,6 +89,7 @@ async function load() {
   renderMix()
   openSharedMix()
   likeFromUrl()
+  spotifyReturn()
 
   const fromHash = decodeURIComponent((location.hash.match(/play=([^&]+)/) || [])[1] || '')
   const target = episodes.find((e) => e.id === fromHash)
@@ -2688,7 +2689,8 @@ function mwPlMenu() {
   m.innerHTML = `<p class="om-title">Add “${esc(t.title.split(' - ').pop().slice(0, 40))}” to</p>` +
     MIX.saved.map((p, n) => `<button type="button" role="menuitem" data-addpl="${n}">${esc(p.name)} <span class="cm">· ${p.tracks.length}</span></button>`).join('') +
     `<button type="button" role="menuitem" data-likethis="1">More like this → new playlist</button>` +
-    `<button type="button" role="menuitem" data-spotify="1">Add on Spotify…</button>` +
+    `<button type="button" role="menuitem" data-spotify="1">Add this track to Spotify</button>` +
+    `<button type="button" role="menuitem" data-spotifymix="1">Save the whole mix to Spotify</button>` +
     `<form class="pl-new" id="pl-new"><input class="ms-input" id="pl-new-name" type="text" maxlength="60" placeholder="New playlist name" aria-label="New playlist name"><button class="ch-ok" type="submit">Create</button></form>`
   m.hidden = false
   const r = $('mw-addpl').getBoundingClientRect()
@@ -2699,7 +2701,8 @@ $('mw-addpl').addEventListener('click', () => { if ($('mw-pl-menu').hidden) mwPl
 $('mw-pl-menu').addEventListener('click', (e) => {
   const cur = (MP.list.length ? MP.list : MIX.tracks)[MP.playing ? MP.i : 0]
   if (e.target.closest('[data-likethis]')) { $('mw-pl-menu').hidden = true; if (cur) likeThis(cur); return }
-  if (e.target.closest('[data-spotify]')) { $('mw-pl-menu').hidden = true; if (cur) openSpotify(cur); return }
+  if (e.target.closest('[data-spotify]')) { $('mw-pl-menu').hidden = true; if (cur) spotifyAdd([cur]); return }
+  if (e.target.closest('[data-spotifymix]')) { $('mw-pl-menu').hidden = true; spotifyAdd((MP.list.length ? MP.list : MIX.tracks).slice(), MW.meta?.name || 'My mix'); return }
   const b = e.target.closest('[data-addpl]'); if (!b) return
   const t = (MP.list.length ? MP.list : MIX.tracks)[MP.i]; const p = MIX.saved[Number(b.dataset.addpl)]
   if (!t || !p) return
@@ -3081,7 +3084,7 @@ $('mw-cruise').addEventListener('click', () => setMode('cruise'))
 // then its tempo), its energy and tempo from the beat map, its mood words, which
 // version it is, and its record label.
 const KEYTAG = new Map()
-const SHOW_GENRE = { asot: 'trance', fsoe: 'trance', vonyc: 'trance', 'pure-trance': 'trance', gdjb: 'trance', abgt: 'progressive', resonation: 'progressive' }
+const SHOW_GENRE = { asot: 'trance', fsoe: 'trance', vonyc: 'trance', 'pure-trance': 'trance', gdjb: 'trance', abgt: 'progressive', resonation: 'progressive', phalanx: 'uplifting', 'craig-connelly': 'uplifting', 'deep-devotions': 'progressive' }
 const MOODS = [
   ['Uplifting', /uplifting|euphori|anthem|sunrise|higher|rise\b|heaven|soar/i],
   ['Dark', /\bdark|night|shadow|black|void|abyss|underworld|midnight/i],
@@ -3672,4 +3675,119 @@ function likeFromUrl() {
 function openSpotify(t) {
   const q = cleanTitle(t).replace(/\s*\((?:[^)]*\b(?:mashup|bootleg|edit|intro)\b[^)]*)\)/i, '').replace(/\s+-\s+/, ' ')
   window.open(`https://open.spotify.com/search/${encodeURIComponent(q)}`, '_blank', 'noopener')
+}
+
+// ---------- Spotify: add tracks to your own Spotify playlists ----------
+// Uses your own Spotify developer app (personal use, Spotify Premium). You
+// paste its Client ID once; sign-in uses Spotify's PKCE flow, so no secret is
+// ever stored. Tracks are matched by artist and title and added to a playlist
+// called "Afterglowing" (or, for a whole mix, one named after the mix).
+const SPOT = { api: 'https://api.spotify.com/v1', auth: 'https://accounts.spotify.com' }
+const spotRedirect = () => `${location.origin}${location.pathname.replace(/index\.html$/, '')}`
+const spotId = () => store.read('spotifyClientId', '')
+function spotTok() { return store.read('spotifyToken', null) }
+function b64url(buf) { return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') }
+async function spotLogin(pending) {
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)))
+  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
+  const state = b64url(crypto.getRandomValues(new Uint8Array(12)))
+  store.write('spotifyPkce', { verifier, state, pending })
+  const q = new URLSearchParams({ response_type: 'code', client_id: spotId(), scope: 'playlist-modify-private playlist-modify-public playlist-read-private', redirect_uri: spotRedirect(), code_challenge_method: 'S256', code_challenge: challenge, state })
+  location.href = `${SPOT.auth}/authorize?${q}`
+}
+async function spotToken(body) {
+  const r = await fetch(`${SPOT.auth}/api/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: spotId(), ...body }) })
+  if (!r.ok) throw new Error(`Spotify sign-in failed (${r.status})`)
+  const j = await r.json()
+  const tok = { access: j.access_token, refresh: j.refresh_token || spotTok()?.refresh, exp: Date.now() + (j.expires_in - 60) * 1000 }
+  store.write('spotifyToken', tok); return tok
+}
+async function spotAccess() {
+  const t = spotTok(); if (!t) return null
+  if (Date.now() < t.exp) return t.access
+  if (!t.refresh) return null
+  try { return (await spotToken({ grant_type: 'refresh_token', refresh_token: t.refresh })).access } catch { store.write('spotifyToken', null); return null }
+}
+async function spot(path, opts = {}) {
+  const tok = await spotAccess(); if (!tok) throw Object.assign(new Error('signin'), { signin: true })
+  const r = await fetch(path.startsWith('http') ? path : SPOT.api + path, { ...opts, headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json', ...(opts.headers || {}) } })
+  if (r.status === 401) { store.write('spotifyToken', null); throw Object.assign(new Error('signin'), { signin: true }) }
+  if (r.status === 429) { await new Promise((res) => setTimeout(res, (Number(r.headers.get('Retry-After')) || 2) * 1000)); return spot(path, opts) }
+  if (!r.ok) throw new Error(`Spotify said ${r.status}`)
+  return r.status === 204 ? null : r.json()
+}
+async function spotFind(t) {
+  const title = cleanTitle(t).split(' - ').slice(1).join(' - ') || cleanTitle(t)
+  const base = title.replace(/\s*\([^)]*\)/g, '').trim()
+  const remix = (title.match(/\(([^)]*(?:remix|mix|rework)[^)]*)\)/i) || [])[1]
+  const artist = t.artists[0] || ''
+  for (const q of [`track:${base} artist:${artist}`, `${artist} ${base} ${remix || ''}`.trim(), `${base} ${remix || ''}`.trim()]) {
+    const r = await spot(`/search?type=track&limit=5&q=${encodeURIComponent(q)}`)
+    const items = r?.tracks?.items || []
+    if (!items.length) continue
+    const norm = (x) => x.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+    const best = (remix && items.find((i) => norm(i.name).includes(norm(remix).split(' ')[0]))) || items.find((i) => norm(i.name).startsWith(norm(base).slice(0, 12))) || items[0]
+    return best
+  }
+  return null
+}
+async function spotPlaylist(name) {
+  let url = '/me/playlists?limit=50'
+  for (let n = 0; url && n < 6; n++) {
+    const r = await spot(url)
+    const hit = (r?.items || []).find((p) => p.name === name)
+    if (hit) return hit.id
+    url = r?.next
+  }
+  const made = await spot('/me/playlists', { method: 'POST', body: JSON.stringify({ name, public: false, description: 'Made with Afterglowing' }) })
+  return made.id
+}
+async function spotifyAdd(tracks, mixName) {
+  tracks = tracks.filter(Boolean); if (!tracks.length) return
+  const pending = { ids: tracks.map((t) => t.id), mixName: mixName || '' }
+  if (!spotId()) { spotDialog(pending); return }
+  if (!spotTok()) { spotLogin(pending); return }
+  try {
+    toast(tracks.length > 1 ? `Finding ${tracks.length} tracks on Spotify…` : 'Finding it on Spotify…')
+    const uris = [], missing = []
+    for (const t of tracks) { const hit = await spotFind(t); if (hit) uris.push(hit.uri); else missing.push(cleanTitle(t)) }
+    if (!uris.length) { toast('Not on Spotify — mashups and radio edits often aren’t'); return }
+    const name = mixName ? `Afterglowing · ${mixName}` : 'Afterglowing'
+    const pl = await spotPlaylist(name)
+    for (let i = 0; i < uris.length; i += 100) await spot(`/playlists/${pl}/items`, { method: 'POST', body: JSON.stringify({ uris: uris.slice(i, i + 100) }) })
+    toast(`Added ${uris.length} to your Spotify playlist “${name}”${missing.length ? ` · ${missing.length} not on Spotify` : ''}`)
+  } catch (e) {
+    if (e.signin) spotLogin(pending)
+    else toast(`Couldn’t add to Spotify: ${e.message}`)
+  }
+}
+function spotDialog(pending) {
+  const d = $('spot-dlg')
+  $('sp-uri').textContent = spotRedirect(); $('sp-id').value = spotId()
+  d.returnValue = ''; d.showModal()
+  d.onclose = () => {
+    const v = d.returnValue, id = $('sp-id').value.trim()
+    const tracks = allTracks().concat(MIX.tracks).filter((t, i, a) => pending.ids.includes(t.id) && a.findIndex((x) => x.id === t.id) === i)
+    if (v === 'open') { if (tracks[0]) openSpotify(tracks[0]); return }
+    if (v !== 'connect') return
+    if (!/^[0-9a-f]{32}$/i.test(id)) { toast('That doesn’t look like a Client ID (32 letters and numbers)'); return }
+    store.write('spotifyClientId', id); store.write('spotifyToken', null)
+    spotLogin(pending)
+  }
+}
+$('sp-copy').addEventListener('click', () => { navigator.clipboard?.writeText(spotRedirect()).then(() => toast('Copied')).catch(() => {}) })
+async function spotifyReturn() {
+  const q = new URLSearchParams(location.search)
+  const code = q.get('code'), state = q.get('state'), err = q.get('error')
+  if (!code && !err) return
+  const pk = store.read('spotifyPkce', null)
+  history.replaceState(null, '', location.pathname)
+  if (err || !pk || pk.state !== state) { if (err) toast(err === 'access_denied' ? 'Spotify sign-in cancelled' : `Spotify sign-in failed: ${err}`); return }
+  try {
+    await spotToken({ grant_type: 'authorization_code', code, redirect_uri: spotRedirect(), code_verifier: pk.verifier })
+    store.write('spotifyPkce', null)
+    toast('Spotify connected')
+    const tracks = pk.pending?.ids?.length ? allTracks().concat(MIX.tracks).filter((t, i, a) => pk.pending.ids.includes(t.id) && a.findIndex((x) => x.id === t.id) === i) : []
+    if (tracks.length) spotifyAdd(tracks, pk.pending.mixName)
+  } catch (e) { toast(e.message) }
 }

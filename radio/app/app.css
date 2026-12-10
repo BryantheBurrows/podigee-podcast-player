@@ -748,3 +748,4 @@ html.tv .mix-fab { right: 40px; bottom: 40px; }
 .mw-card .quote b { font: 800 calc(clamp(26px, 5.4vw, 92px) * var(--d-scale))/1.05 var(--f-display); letter-spacing: -.01em; }
 .mw-card .quote i { font-style: normal; }
 .mw-card .quote small { font: 600 clamp(12px, 1.2vw, 17px)/1.4 var(--f-data); letter-spacing: .08em; text-transform: uppercase; color: rgba(247, 243, 234, .7); }
+.sp-uri { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .sp-uri code { font: 600 13px/1.4 var(--f-data); padding: 6px 10px; border-radius: 8px; background: rgba(247, 243, 234, .08); word-break: break-all; }

@@ -59,6 +59,30 @@
       "link": "https://soundcloud.com/aboveandbeyond",
       "linkLabel": "Listen on SoundCloud",
       "color": "#f05a28"
+    },
+    {
+      "id": "phalanx",
+      "name": "Uplifting Trance Sessions",
+      "host": "DJ Phalanx",
+      "blurb": "Weekly uplifting, vocal and tech trance, with a timestamped tracklist every episode. From SoundCloud.",
+      "feed": "https://feeds.soundcloud.com/users/soundcloud:users:6030051/sounds.rss",
+      "color": "#7fd6e8"
+    },
+    {
+      "id": "craig-connelly",
+      "name": "Craig Connelly Podcast",
+      "host": "Craig Connelly",
+      "blurb": "Uplifting and vocal trance club and festival sets. From SoundCloud.",
+      "feed": "https://feeds.soundcloud.com/users/soundcloud:users:1648090/sounds.rss",
+      "color": "#ff6fb5"
+    },
+    {
+      "id": "deep-devotions",
+      "name": "Deep Devotions",
+      "host": "Deep Devotions",
+      "blurb": "Two-hour progressive house and melodic techno rides. From SoundCloud.",
+      "feed": "https://feeds.soundcloud.com/users/soundcloud:users:851053792/sounds.rss",
+      "color": "#2de2a6"
     }
   ]
 }

@@ -293,6 +293,20 @@
     </div>
   </form>
 </dialog>
+<dialog class="cast-help mix-dialog" id="spot-dlg" aria-labelledby="sp-title">
+  <form method="dialog" id="sp-form">
+    <h2 id="sp-title">Connect Spotify</h2>
+    <p class="ms-label">Paste the Client ID from your Spotify developer app. It’s saved on this device only.</p>
+    <input class="ms-input" id="sp-id" type="text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="32 letters and numbers" pattern="[0-9a-fA-F]{32}">
+    <p class="ms-label">Your app’s Redirect URI must be exactly:</p>
+    <p class="sp-uri"><code id="sp-uri"></code> <button class="setting" type="button" id="sp-copy">Copy</button></p>
+    <div class="mm-actions">
+      <button class="setting" type="submit" value="cancel" formnovalidate>Cancel</button>
+      <button class="setting" type="submit" value="open" formnovalidate>Just open in Spotify</button>
+      <button class="ch-ok" type="submit" value="connect">Connect</button>
+    </div>
+  </form>
+</dialog>
 <p class="toast" id="toast" role="status" hidden></p>
 <dialog class="cast-help mix-dialog" id="mix-more-dlg" aria-labelledby="mm-title">
   <h2 id="mm-title">More like these?</h2>
