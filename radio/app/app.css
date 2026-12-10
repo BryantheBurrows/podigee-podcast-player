@@ -540,3 +540,53 @@ html.tv .mix-fab { right: 40px; bottom: 40px; }
 .stage-view.vanta .sv-light::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(10, 12, 14, .45) 0%, transparent 25%, transparent 50%, rgba(10, 12, 14, .78) 100%); }
 .sv-scene { position: absolute; right: max(5vw, 18px); bottom: 34vh; z-index: 1; font: 600 clamp(12px, 1.1vw, 18px)/1 var(--f-data); letter-spacing: .2em; text-transform: uppercase; color: var(--ink); opacity: 0; transition: opacity .6s; pointer-events: none; }
 .sv-scene.show { opacity: .75; }
+
+/* I'm the DJ now */
+.dj-open { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 18px; border-radius: 23px; border: 1px solid color-mix(in srgb, var(--show) 70%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--show) 30%, transparent), rgba(247, 183, 51, .14)); color: var(--ink); font-weight: 700; }
+.dj-open svg { width: 20px; height: 20px; }
+.dj-open:disabled { opacity: .4; }
+.dj-dlg { width: min(760px, calc(100vw - 20px)); max-height: calc(100vh - 24px); display: none; padding: 20px 18px 14px; }
+.dj-dlg[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 12px; }
+.dj-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+.dj-head h2 { margin: 0 0 4px; }
+.dj-head .ch-lead { margin: 0; }
+.dj-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dj-tools .setting { background: rgba(247, 243, 234, .07); color: var(--ink); }
+#dj-drop.live { background: var(--show); }
+.dj-list { list-style: none; margin: 0; padding: 0 2px; display: grid; gap: 6px; overflow: auto; overscroll-behavior: contain; }
+.dj-item { display: grid; grid-template-columns: 40px 30px minmax(0, 1fr) auto; grid-template-areas: "h n main move" "h . blend blend"; gap: 2px 8px; align-items: center;
+  padding: 8px 10px 8px 4px; border-radius: 14px; background: var(--card); border: 1px solid rgba(247, 243, 234, .08); transition: background .2s, box-shadow .2s, opacity .2s; }
+.dj-item.dragging { background: #2c3237; box-shadow: 0 16px 40px -12px #000, 0 0 0 2px var(--show); z-index: 2; }
+.dj-item.on { border-color: var(--show); box-shadow: 0 0 0 1px var(--show), 0 10px 30px -14px var(--show); }
+.dj-item.played { opacity: .45; }
+.dj-handle { grid-area: h; width: 40px; height: 44px; border: 0; background: transparent; color: var(--soft); display: grid; place-items: center; cursor: grab; touch-action: none; }
+.dj-handle svg { width: 20px; height: 20px; fill: currentColor; }
+.dj-item.dragging .dj-handle { cursor: grabbing; }
+.dj-n { grid-area: n; font: 700 13px/1 var(--f-data); color: var(--soft); text-align: center; }
+.dj-main { grid-area: main; display: grid; gap: 2px; min-width: 0; }
+.dj-main .ct { font-weight: 700; font-size: 14.5px; overflow-wrap: anywhere; }
+.dj-main .cm { font-size: 12px; color: var(--soft); }
+.dj-move { grid-area: move; display: flex; gap: 4px; }
+.dj-move button { width: 36px; height: 36px; border-radius: 18px; border: 1px solid var(--line); background: transparent; color: var(--ink); font-size: 16px; }
+.dj-move button:disabled { opacity: .25; }
+.dj-blend, .dj-end { grid-area: blend; justify-self: start; }
+.dj-blend { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; margin-top: 4px; padding: 0 12px; border-radius: 15px; border: 1px dashed color-mix(in srgb, var(--show) 60%, transparent);
+  background: transparent; color: var(--soft); font: 600 12px/1 var(--f-data); letter-spacing: .04em; }
+.dj-blend svg { width: 16px; height: 16px; color: var(--show); }
+.dj-end { margin-top: 4px; font: 600 11px/1 var(--f-data); letter-spacing: .12em; text-transform: uppercase; color: rgba(247, 243, 234, .4); }
+.dj-eq { display: inline-flex; gap: 2px; align-items: flex-end; height: 14px; }
+.dj-eq i { width: 3px; height: 100%; background: var(--show); animation: eq .9s ease-in-out infinite; }
+.dj-eq i:nth-child(2) { animation-delay: -.3s; } .dj-eq i:nth-child(3) { animation-delay: -.6s; }
+@keyframes eq { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+.dj-eq i { transform-origin: bottom; }
+.cast-help ol.dj-list { padding: 0 2px; }
+@media (max-width: 560px) {
+  .dj-dlg { padding: 16px 12px 10px; }
+  .dj-item { grid-template-columns: 30px 18px minmax(0, 1fr) auto; gap: 2px 6px; padding: 8px 8px 8px 2px; }
+  .dj-handle { width: 30px; }
+  .dj-move { flex-direction: column; gap: 4px; }
+  .dj-move button { width: 34px; height: 34px; }
+  .dj-main .ct { font-size: 14px; }
+  .dj-tools .mix-play { min-height: 44px; padding: 0 16px; }
+}

@@ -1383,9 +1383,9 @@ $('sv-next-look').addEventListener('click', () => { if (VANTA.state === 'ready')
 // A mix track is a slice of an episode: a timed track, an estimated slot from a
 // numbered tracklist (≈), or a 5-minute moment for shows with no tracklist.
 const MIX = { tracks: store.read('mix', []), saved: store.read('mixes', []), pref: store.read('mix-pref', []),
-  prompted: store.read('mix-prompted', false), genres: store.read('mix-genres', []), feats: new Map(), pool: null, picks: new Set() }
+  prompted: store.read('mix-prompted', false), manual: store.read('mix-manual', false), genres: store.read('mix-genres', []), feats: new Map(), pool: null, picks: new Set() }
 const XF = 6 // crossfade seconds
-function saveMix() { store.write('mix', MIX.tracks); store.write('mixes', MIX.saved); store.write('mix-pref', MIX.pref); store.write('mix-prompted', MIX.prompted); store.write('mix-genres', MIX.genres) }
+function saveMix() { store.write('mix', MIX.tracks); store.write('mixes', MIX.saved); store.write('mix-pref', MIX.pref); store.write('mix-prompted', MIX.prompted); store.write('mix-genres', MIX.genres); store.write('mix-manual', MIX.manual) }
 function splitArtists(str) {
   return String(str || '').split(/\s+(?:x|&|and|vs\.?|feat\.?|ft\.?|pres\.?|with)\s+|,\s*/i).map((a) => a.trim()).filter((a) => a.length > 1 && a.length < 40)
 }
@@ -1446,7 +1446,8 @@ async function features(t) {
   return f
 }
 // Warm-up → peak (about two thirds in) → cool-down, never the same artist twice in a row
-async function autoOrder() {
+async function autoOrder(force) {
+  if (MIX.manual && !force) return
   const list = MIX.tracks
   const fs = await Promise.all(list.map(features))
   const scored = list.map((t, i) => ({ t, e: fs[i]?.energy ?? 0.45, bpm: fs[i]?.bpm || 0 }))
@@ -1486,8 +1487,10 @@ function renderMix() {
   }).join('') || '<li class="mix-empty">Add tracks with the Mix me up button while you listen.</li>'
   const n = MIX.tracks.length
   const mins = Math.round(MIX.tracks.reduce((a, t) => a + Math.max(0, t.end - t.start - XF), 0) / 60)
-  $('mix-arc').textContent = n ? `${n} track${n === 1 ? '' : 's'} · about ${mins} min · warm-up → peak → cool-down` : ''
+  $('mix-arc').textContent = n ? `${n} track${n === 1 ? '' : 's'} · about ${mins} min · ${MIX.manual ? 'your order' : 'warm-up → peak → cool-down'}` : ''
   for (const id of ['mix-play', 'mix-save', 'mix-share', 'mix-clear', 'mix-more', 'mix-create']) if ($(id)) $(id).disabled = !n
+  if ($('dj-open')) $('dj-open').disabled = n < 2
+  if ($('dj-dlg')?.open) renderDJ()
   $('mixes-wrap').hidden = !MIX.saved.length
   $('aha-btn').hidden = !MIX.saved.length
   renderFab()
@@ -1503,7 +1506,7 @@ $('mix-list').addEventListener('click', (e) => {
   const d = e.target.closest('[data-mixdel]'); if (!d) return
   MIX.tracks.splice(Number(d.dataset.mixdel), 1); saveMix(); renderMix()
 })
-$('mix-clear').addEventListener('click', () => { if (MP.playing && MP.list === MIX.tracks) mixStop(); MIX.tracks = []; MIX.prompted = false; saveMix(); renderMix() })
+$('mix-clear').addEventListener('click', () => { if (MP.playing && MP.list === MIX.tracks) mixStop(); MIX.tracks = []; MIX.prompted = false; MIX.manual = false; saveMix(); renderMix() })
 $('mixes').addEventListener('click', (e) => {
   const l = e.target.closest('[data-mixload]'), sh = e.target.closest('[data-mixshare]'), rm = e.target.closest('[data-mixrm]')
   if (l) { const m = MIX.saved[Number(l.dataset.mixload)]; MIX.tracks = m.tracks.slice(); MIX.pref = m.artists.slice(); saveMix(); renderMix(); mixPlay(0); toast(`Playing ${m.name}`) }
@@ -1523,7 +1526,8 @@ function loadDeck(a, t) {
   if (a.readyState >= 1) seek(); else a.addEventListener('loadedmetadata', seek, { once: true })
   return true
 }
-function mixPlay(i, list = MIX.tracks) {
+const xfOf = (t) => (t && typeof t.xf === 'number' ? t.xf : XF)
+function mixPlay(i, list = MIX.tracks, fadeSecs = 3) {
   if (!list.length) return
   const app = podigeeApp(); if (app && !app.player.media.paused) app.player.pause()
   if (cast.active) toast('The mix plays on this device. Stop casting to hear it here, or mirror your screen.')
@@ -1533,10 +1537,12 @@ function mixPlay(i, list = MIX.tracks) {
   const a = MP.decks[MP.d]
   MP.i = Math.max(0, Math.min(i, list.length - 1))
   if (!loadDeck(a, list[MP.i])) { mixNext(); return }
-  a.volume = MP.canFade && !prev.paused ? 0 : 1
+  MP.curId = list[MP.i].id
+  const blend = MP.canFade && !prev.paused && fadeSecs > 0
+  a.volume = blend ? 0 : 1
   a.play().catch(() => toast('Tap Play the mix again to start.'))
   if (!prev.paused) {
-    if (MP.canFade) fade(prev, a); else prev.pause()
+    if (blend) fade(prev, a, fadeSecs); else prev.pause()
   }
   // unlock the other deck inside this tap, so later transitions may start it (iPhone)
   const other = MP.decks[1 - MP.d]
@@ -1544,23 +1550,23 @@ function mixPlay(i, list = MIX.tracks) {
   mediaSessionFor(list[MP.i])
   renderMixBar(); renderMix()
 }
-function fade(out, inn) {
+function fade(out, inn, secs = XF) {
   MP.fading = true
   const t0 = performance.now()
-  const step = (ts) => {
-    const x = Math.min(1, (ts - t0) / (XF * 1000))
+  // a timer, not animation frames, so blends still finish with the screen locked
+  const iv = setInterval(() => {
+    const x = Math.min(1, (performance.now() - t0) / (secs * 1000))
     // equal-power curve so the blend doesn't dip
     inn.volume = Math.sin(x * Math.PI / 2); out.volume = Math.cos(x * Math.PI / 2)
-    if (x < 1) requestAnimationFrame(step); else { out.pause(); out.volume = 1; MP.fading = false }
-  }
-  requestAnimationFrame(step)
+    if (x >= 1) { clearInterval(iv); out.pause(); out.volume = 1; MP.fading = false }
+  }, 40)
 }
 function mixTick(e) {
   const a = MP.decks[MP.d]
   if (e.target !== a || !MP.playing) return
   const t = MP.list[MP.i]; if (!t) return
-  const lead = MP.canFade ? XF : 0.3
-  if (a.currentTime >= t.end - lead && !MP.fading) { if (MP.i + 1 < MP.list.length) mixPlay(MP.i + 1, MP.list); else mixStop() }
+  const lead = MP.canFade && xfOf(t) > 0 ? xfOf(t) : 0.3
+  if (a.currentTime >= t.end - lead && !MP.fading) { if (MP.i + 1 < MP.list.length) mixPlay(MP.i + 1, MP.list, xfOf(t)); else mixStop() }
   mixProgress(a.currentTime - t.start)
 }
 function mixNext() { if (MP.i + 1 < MP.list.length) mixPlay(MP.i + 1, MP.list); else mixStop() }
@@ -1741,7 +1747,7 @@ if (IS_TV) {
 }
 
 // ---------- Segmented mix progress: one segment per track ----------
-const segLen = (t) => Math.max(1, t.end - t.start - (MP.canFade ? XF : 0))
+const segLen = (t) => Math.max(1, t.end - t.start - (MP.canFade ? xfOf(t) : 0))
 function buildMixSegments() {
   const total = MP.list.reduce((a, t) => a + segLen(t), 0)
   $('mb-progress').innerHTML = MP.list.map((t, n) => `<span class="mbs${n < MP.i ? ' done' : n === MP.i ? ' now' : ''}" style="flex-grow:${segLen(t).toFixed(1)}"><i></i></span>`).join('')
@@ -2210,3 +2216,94 @@ function vantaBeat(now, k, h, playing) {
     } catch { /* ignore */ }
   }
 }
+
+// ---------- I'm the DJ now: reorder by hand and set every blend ----------
+const BLENDS = [0, 4, 6, 8, 16]
+const blendLabel = (x) => (x === 0 ? 'Cut' : `${x}s blend`)
+function renderDJ() {
+  const list = MIX.tracks
+  const live = MP.playing && MP.list === MIX.tracks
+  $('dj-lead').textContent = live ? `Live · track ${MP.i + 1} of ${list.length} — drag what’s coming up, or mix in the next one now.` : `${list.length} tracks · ${MIX.manual ? 'your order' : 'smart order'} — drag to reorder, tap a blend to change it.`
+  $('dj-drop').querySelector('span').textContent = live ? 'Stop the mix' : 'Drop the mix'
+  $('dj-drop').classList.toggle('live', live)
+  $('dj-drop').querySelector('svg').innerHTML = live ? '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="currentColor"/>' : '<path d="M8 5.2v13.6L19 12z" fill="currentColor"/>'
+  $('dj-next').hidden = !live || MP.i + 1 >= list.length
+  $('dj-list').innerHTML = list.map((t, n) => {
+    const f = MIX.feats.get(t.id)
+    const on = live && t.id === MP.curId
+    return `<li class="dj-item${on ? ' on' : ''}${live && n < MP.i ? ' played' : ''}" data-id="${esc(t.id)}">
+      <button type="button" class="dj-handle" aria-label="Drag to move ${esc(t.title)}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></button>
+      <span class="dj-n">${on ? '<span class="dj-eq" aria-label="playing"><i></i><i></i><i></i></span>' : n + 1}</span>
+      <span class="dj-main"><span class="ct">${t.approx ? '≈ ' : ''}${esc(t.title)}</span><span class="cm">${esc(showsById.get(t.show)?.name || '')} · ${esc(fmtTime(Math.max(0, t.end - t.start)))} ${bpmTag(f)}</span></span>
+      <span class="dj-move"><button type="button" data-up="${n}" aria-label="Move up" ${n === 0 ? 'disabled' : ''}>↑</button><button type="button" data-down="${n}" aria-label="Move down" ${n === list.length - 1 ? 'disabled' : ''}>↓</button></span>
+      ${n < list.length - 1 ? `<button type="button" class="dj-blend" data-blend="${n}" aria-label="Transition into the next track: ${blendLabel(xfOf(t))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7c6 0 10 10 16 10M4 17c6 0 10-10 16-10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>${blendLabel(xfOf(t))}</button>` : '<span class="dj-end">End of mix</span>'}
+    </li>`
+  }).join('')
+}
+function applyDJOrder(ids) {
+  const byId = new Map(MIX.tracks.map((t) => [t.id, t]))
+  const next = ids.map((id) => byId.get(id)).filter(Boolean)
+  if (next.length !== MIX.tracks.length) return
+  MIX.tracks.splice(0, MIX.tracks.length, ...next) // same array, so a playing mix follows the new order
+  MIX.manual = true
+  if (MP.playing && MP.list === MIX.tracks) { MP.i = Math.max(0, MIX.tracks.findIndex((t) => t.id === MP.curId)); buildMixSegments() }
+  saveMix(); renderMix(); renderDJ(); renderFab()
+}
+function moveTrack(from, to) {
+  if (to < 0 || to >= MIX.tracks.length) return
+  if (MP.playing && MP.list === MIX.tracks && (from <= MP.i || to <= MP.i)) { toast('That part has played — move what’s coming up'); return }
+  const ids = MIX.tracks.map((t) => t.id); const [x] = ids.splice(from, 1); ids.splice(to, 0, x); applyDJOrder(ids)
+}
+$('dj-list').addEventListener('click', (e) => {
+  const up = e.target.closest('[data-up]'), down = e.target.closest('[data-down]'), bl = e.target.closest('[data-blend]')
+  if (up) { const n = Number(up.dataset.up); moveTrack(n, n - 1); $('dj-list').querySelector(`[data-up="${n - 1}"]`)?.focus() }
+  if (down) { const n = Number(down.dataset.down); moveTrack(n, n + 1); $('dj-list').querySelector(`[data-down="${n + 1}"]`)?.focus() }
+  if (bl) {
+    const t = MIX.tracks[Number(bl.dataset.blend)]
+    t.xf = BLENDS[(BLENDS.indexOf(xfOf(t)) + 1) % BLENDS.length]
+    if (!MP.canFade && t.xf > 0) toast('This device plays blends as quick cuts (iPhone can’t fade web audio)')
+    saveMix(); renderDJ(); if (MP.playing) buildMixSegments()
+  }
+})
+// drag by the handle (mouse, touch or pen)
+$('dj-list').addEventListener('pointerdown', (e) => {
+  const h = e.target.closest('.dj-handle'); if (!h) return
+  const item = h.closest('.dj-item'); const list = $('dj-list')
+  if (item.classList.contains('played') || item.classList.contains('on')) { toast('That part has played — move what’s coming up'); return }
+  e.preventDefault()
+  item.classList.add('dragging')
+  const id = e.pointerId
+  // listen on the window: moving the row in the list would drop a captured pointer
+  const move = (ev) => {
+    if (ev.pointerId !== id) return
+    ev.preventDefault()
+    const items = [...list.querySelectorAll('.dj-item:not(.dragging)')]
+    const after = items.find((el) => { const r = el.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2 }) || null
+    if (after && after.classList.contains('played')) return
+    if (item.nextElementSibling !== after && !(after === null && item === list.lastElementChild)) {
+      if (after) list.insertBefore(item, after); else list.appendChild(item)
+    }
+    const r = list.getBoundingClientRect()
+    if (ev.clientY < r.top + 40) list.scrollTop -= 12; else if (ev.clientY > r.bottom - 40) list.scrollTop += 12
+  }
+  const up = (ev) => {
+    if (ev.pointerId !== id) return
+    window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up)
+    item.classList.remove('dragging')
+    applyDJOrder([...list.querySelectorAll('.dj-item')].map((el) => el.dataset.id))
+  }
+  window.addEventListener('pointermove', move, { passive: false }); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up)
+})
+$('dj-open').addEventListener('click', () => { renderDJ(); $('dj-dlg').showModal() })
+$('dj-close').addEventListener('click', () => $('dj-dlg').close())
+$('dj-smart').addEventListener('click', async () => {
+  if (MP.playing && MP.list === MIX.tracks) { toast('Stop the mix to re-order it automatically'); return }
+  MIX.manual = false; await autoOrder(true); saveMix(); renderMix(); renderDJ(); toast('Smart order: warm-up → peak → cool-down')
+})
+$('dj-drop').addEventListener('click', () => {
+  if (MP.playing && MP.list === MIX.tracks) { mixStop(); renderDJ(); return }
+  mixPlay(0, MIX.tracks); renderDJ()
+})
+$('dj-next').addEventListener('click', () => { if (MP.i + 1 < MP.list.length) { mixPlay(MP.i + 1, MP.list, xfOf(MP.list[MP.i])); renderDJ() } })
+// keep the booth in step with playback
+MP.decks.forEach((a) => a.addEventListener('playing', () => { if ($('dj-dlg').open) renderDJ() }))

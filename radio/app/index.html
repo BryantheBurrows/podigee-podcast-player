@@ -139,6 +139,7 @@
       <ol class="mix-list" id="mix-list"></ol>
       <div class="mix-actions">
         <button class="mix-play" id="mix-play" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg>Play the mix</button>
+        <button class="dj-open" id="dj-open" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="12" r="1.4" fill="currentColor"/><path d="M16 5v14M20 8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>I’m the DJ now</button>
         <button class="setting" id="mix-more" type="button">More like these</button>
         <button class="setting" id="mix-save" type="button">Save mix</button>
         <button class="setting" id="mix-share" type="button">Share</button>
@@ -297,6 +298,18 @@
     <button class="setting" type="button" id="vb-close">Close</button>
     <button class="ch-ok" type="button" id="vb-addall">Add all to Mix Me Up</button>
   </div>
+</dialog>
+<dialog class="cast-help mix-dialog dj-dlg" id="dj-dlg" aria-labelledby="dj-title">
+  <div class="dj-head">
+    <div><h2 id="dj-title">I’m the DJ now</h2><p class="ch-lead" id="dj-lead">Drag to reorder, set each blend, then drop the mix.</p></div>
+    <button class="setting" type="button" id="dj-close">Done</button>
+  </div>
+  <div class="dj-tools">
+    <button class="mix-play" type="button" id="dj-drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg><span>Drop the mix</span></button>
+    <button class="setting" type="button" id="dj-next" hidden>Mix in next</button>
+    <button class="setting" type="button" id="dj-smart">Smart order</button>
+  </div>
+  <ol class="dj-list" id="dj-list"></ol>
 </dialog>
 <dialog class="cast-help mix-dialog" id="mix-save-dlg" aria-labelledby="ms-title">
   <form method="dialog" id="ms-form">
