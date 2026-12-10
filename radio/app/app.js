@@ -451,8 +451,10 @@ function togglePlay() {
   if (cast.active) { castSend({ type: 'toggle' }); return }
   const app = podigeeApp()
   if (!app) return
-  if (app.player.media.paused) app.player.play(); else app.player.pause()
+  const starting = app.player.media.paused
+  if (starting) app.player.play(); else app.player.pause()
   setDeckState()
+  if (starting && SV.stage.hidden && !isReceiver) startCountdown()
 }
 D.back.addEventListener('click', () => seek(position() - 15))
 D.fwd.addEventListener('click', () => seek(position() + 30))
@@ -624,7 +626,7 @@ let countdownTimer = 0, idleTimer = 0, lastFocus = null
 function startCountdown() {
   stopCountdown()
   if (isReceiver || !SV.stage.hidden) return
-  let n = 3
+  let n = 2
   $('count-n').textContent = String(n)
   $('countdown').hidden = false
   countdownTimer = setInterval(() => {
@@ -1203,9 +1205,15 @@ function tripInit() {
   return TRIP.ok
 }
 function tripActive() { return TRIP.on && !reducedMotion.matches && !SV.stage.hidden }
+// Stage look: MilkDrop (projectM-style presets via Butterchurn) by default, or the
+// calmer Vanta scenes ("Artistic"). Either one stands in if the other can't load.
+const LOOK = { v: store.read('stage-look', 'milk') }
+const wantMilk = () => (LOOK.v === 'milk' && MILK.state !== 'failed') || VANTA.state === 'failed'
 function tripApplyMode() {
-  const vanta = TRIP.on && VANTA.state === 'ready'
-  const on = TRIP.on && !reducedMotion.matches && (TRIP.ok !== false || milkReady()) && !vanta && VANTA.state === 'failed'
+  const milkMode = wantMilk()
+  const vanta = TRIP.on && !milkMode && VANTA.state === 'ready'
+  const on = TRIP.on && !reducedMotion.matches && !vanta && (milkMode ? (milkReady() || TRIP.ok !== false) : VANTA.state === 'failed' && (TRIP.ok !== false || milkReady()))
+  const sb = $('sv-style'); if (sb) { sb.querySelector('span').textContent = LOOK.v === 'milk' ? 'MilkDrop' : 'Artistic'; sb.setAttribute('aria-label', `Visual style: ${LOOK.v === 'milk' ? 'MilkDrop' : 'Artistic'}`) }
   SV.stage.classList.toggle('vanta', vanta)
   SV.stage.classList.toggle('trip', on)
   SV.stage.classList.toggle('milk', on && milkReady())
@@ -1215,6 +1223,11 @@ function tripApplyMode() {
 function tripStart() {
   tripApplyMode()
   if (!tripActive()) return
+  if (wantMilk()) {
+    vantaStop(); milkLoad(); tripInit()
+    if (!TRIP.raf) { TRIP.last = performance.now(); TRIP.raf = requestAnimationFrame(tripFrame) }
+    return
+  }
   vantaLoad()
   if (VANTA.state === 'failed') milkLoad()
   if (VANTA.state !== 'failed') { if (!TRIP.raf) { TRIP.last = performance.now(); TRIP.raf = requestAnimationFrame(tripFrame) } return }
@@ -1238,7 +1251,8 @@ function tripFrame(ts) {
   TRIP.h = hi > TRIP.h ? hi : TRIP.h * 0.8
   TRIP.f = kick > 0.66 ? 1 : TRIP.f * 0.8
   TRIP.t += dt * (playing ? 1 + TRIP.h * 0.6 : 0.2)
-  if (VANTA.state !== 'failed') { vantaBeat(now, TRIP.k, TRIP.h, playing); TRIP.raf = requestAnimationFrame(tripFrame); return }
+  if (wantMilk() && milkReady()) { milkDraw(now, kick, hi, playing); TRIP.raf = requestAnimationFrame(tripFrame); return }
+  if (!wantMilk() && VANTA.state !== 'failed') { vantaBeat(now, TRIP.k, TRIP.h, playing); TRIP.raf = requestAnimationFrame(tripFrame); return }
   if (milkReady()) { milkDraw(now, kick, hi, playing); TRIP.raf = requestAnimationFrame(tripFrame); return }
   if (!TRIP.gl) { TRIP.raf = requestAnimationFrame(tripFrame); return }
   const gl = TRIP.gl, c = TRIP.canvas
@@ -1313,6 +1327,7 @@ $('sv-tv').addEventListener('click', () => {
 // Every track gets its own preset; a drop after a breakdown jumps to a new one.
 const MILK_JS = 'https://cdn.jsdelivr.net/npm/butterchurn@2.6.7/lib/butterchurn.min.js'
 const MILK_PRESETS_JS = 'https://cdn.jsdelivr.net/npm/butterchurn-presets@2.4.7/lib/butterchurnPresets.min.js'
+const MILK_EXTRA_JS = ['https://cdn.jsdelivr.net/npm/butterchurn-presets@2.4.7/lib/butterchurnPresetsExtra.min.js', 'https://cdn.jsdelivr.net/npm/butterchurn-presets@2.4.7/lib/butterchurnPresetsExtra2.min.js', 'https://cdn.jsdelivr.net/npm/butterchurn-presets@2.4.7/lib/butterchurnPresetsMD1.min.js']
 const MILK = { state: 'idle', viz: null, presets: null, names: [], canvas: $('sv-milk'), key: '', idx: 0, offset: 0,
   fast: 0, slow: 0, lastSwitch: 0, w: 0, h: 0, n: 1024, bytes: null, L: null, R: null, phase: 0 }
 function milkReady() { return MILK.state === 'ready' }
@@ -1334,8 +1349,9 @@ async function milkLoad() {
     await loadScript(MILK_JS)
     await loadScript(MILK_PRESETS_JS)
     const bc = window.butterchurn && (window.butterchurn.default || window.butterchurn)
-    const bp = window.butterchurnPresets && (window.butterchurnPresets.default || window.butterchurnPresets)
-    MILK.presets = bp.getPresets()
+    const pack = (g) => { const x = window[g]; const o = x && (x.default || x); try { return o?.getPresets?.() || {} } catch { return {} } }
+    MILK.presets = pack('butterchurnPresets')
+    MILK.pack = pack
     MILK.names = Object.keys(MILK.presets).sort()
     if (!MILK.names.length) throw new Error('no presets')
     const AC = window.AudioContext || window.webkitAudioContext
@@ -1345,10 +1361,16 @@ async function milkLoad() {
     MILK.bytes = new Uint8Array(MILK.n); MILK.L = new Uint8Array(MILK.n); MILK.R = new Uint8Array(MILK.n)
     MILK.state = 'ready'
     tripApplyMode()
+    // then the bigger packs in the background: hundreds more presets
+    Promise.all(MILK_EXTRA_JS.map((u) => loadScript(u).catch(() => null))).then(() => {
+      Object.assign(MILK.presets, MILK.pack('butterchurnPresetsExtra'), MILK.pack('butterchurnPresetsExtra2'), MILK.pack('butterchurnPresetsMD1'))
+      MILK.names = Object.keys(MILK.presets).sort()
+    })
   } catch (error) {
-    console.warn('MilkDrop visuals unavailable, using the built-in tunnel', error)
+    console.warn('MilkDrop visuals unavailable', error)
     MILK.state = 'failed'
     tripApplyMode()
+    if (tripActive()) tripStart()
   }
 }
 function milkPick(blend) {
@@ -2210,8 +2232,9 @@ async function vantaLoad() {
     await vantaScene(false)
   } catch (error) {
     console.warn('Vanta visuals unavailable, using the light bars', error)
-    VANTA.state = 'failed'; MILK.state = 'failed'; TRIP.ok = false
+    VANTA.state = 'failed'
     tripApplyMode()
+    if (tripActive()) tripStart()
   }
 }
 const hexInt = (h) => parseInt(String(h).replace('#', ''), 16)
@@ -2248,7 +2271,7 @@ async function vantaScene(announce) {
     if (announce !== false) { const l = $('sv-scene'); l.textContent = scene.name; l.classList.add('show'); clearTimeout(l._t); l._t = setTimeout(() => l.classList.remove('show'), 2200) }
   } catch (error) {
     console.warn('Vanta scene failed', scene.id, error)
-    if (!VANTA.effect) { VANTA.state = 'failed'; MILK.state = 'failed'; TRIP.ok = false; tripApplyMode() } else { VANTA.offset++ }
+    if (!VANTA.effect) { VANTA.state = 'failed'; tripApplyMode(); if (tripActive()) tripStart() } else { VANTA.offset++ }
   }
 }
 function vantaStop() { if (VANTA.effect) { try { VANTA.effect.destroy() } catch { /* gone */ } VANTA.effect = null; VANTA.key = '' } }
@@ -3791,3 +3814,9 @@ async function spotifyReturn() {
     if (tracks.length) spotifyAdd(tracks, pk.pending.mixName)
   } catch (e) { toast(e.message) }
 }
+
+$('sv-style').addEventListener('click', () => {
+  LOOK.v = LOOK.v === 'milk' ? 'art' : 'milk'; store.write('stage-look', LOOK.v)
+  tripStop(); tripStart(); tripApplyMode(); wakeStage()
+  toast(LOOK.v === 'milk' ? 'MilkDrop visuals (projectM-style presets)' : 'Artistic visuals')
+})
