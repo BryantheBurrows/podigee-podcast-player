@@ -36,6 +36,25 @@
   </header>
 
   <main>
+    <section aria-labelledby="modes-heading" class="modes" id="modes">
+      <h2 id="modes-heading">Power · Cruise · Chill</h2>
+      <p class="crate-sub">Nonstop, beat-matched tracks from every show, sorted by energy. Switch any time — or just say it.</p>
+      <div class="mode-cards">
+        <button class="mode-card power" type="button" data-mode="power"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="currentColor"/></svg><b>Power</b><span>Hard-driving, peak-time</span><small data-count="power">Sorting tracks…</small></button>
+        <button class="mode-card cruise" type="button" data-mode="cruise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10c2.5-3 4.5-3 7 0s4.5 3 7 0 3.5-2.5 4-2M3 16c2.5-3 4.5-3 7 0s4.5 3 7 0 3.5-2.5 4-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><b>Cruise</b><span>Steady, in the groove</span><small data-count="cruise">Sorting tracks…</small></button>
+        <button class="mode-card chill" type="button" data-mode="chill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M4.5 6.5l15 11M19.5 6.5l-15 11M9 3.5l3 2.5 3-2.5M9 20.5l3-2.5 3 2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Chill</b><span>Soft, slower, cool-down</span><small data-count="chill">Sorting tracks…</small></button>
+      </div>
+      <div class="lib">
+        <div class="lib-tabs" role="tablist" aria-label="Track library">
+          <button type="button" role="tab" data-libtab="power" aria-selected="true">Power</button>
+          <button type="button" role="tab" data-libtab="cruise" aria-selected="false">Cruise</button>
+          <button type="button" role="tab" data-libtab="chill" aria-selected="false">Chill</button>
+        </div>
+        <ol class="lib-list" id="lib-list" aria-live="polite"></ol>
+        <button class="more" id="lib-more" type="button" hidden>Show more</button>
+      </div>
+    </section>
+
     <section class="stage" aria-label="Now playing">
       <p class="eyebrow" id="now-label">Loading the latest episodes…</p>
       <h1 id="now-title"></h1>
@@ -107,6 +126,7 @@
     <nav class="filters" aria-label="Shows">
       <div id="chips" class="chips" role="group"></div>
     </nav>
+
 
     <section aria-labelledby="mix-heading" class="mixup" id="mix-section" hidden>
       <div class="mix-head">

@@ -89,6 +89,7 @@ async function load() {
   renderMix()
   openSharedMix()
   likeFromUrl()
+  buildLibrary()
   spotifyReturn()
 
   const fromHash = decodeURIComponent((location.hash.match(/play=([^&]+)/) || [])[1] || '')
@@ -2671,7 +2672,7 @@ function renderMW(first) {
   const i = MP.playing ? MP.i : 0
   const t = list[i]; if (!t) return
   $('mw-name').textContent = MW.meta.name
-  $('mw-title').textContent = t.title.replace(/\s*\[[^\]]*\]\s*$/, '')
+  $('mw-title').textContent = t.title.replace(/^\s*\d{1,3}[.)]\s*/, '').replace(/\s*\[[^\]]*\]\s*$/, '')
   $('mw-sub').textContent = mwShowName(t)
   $('mw-count').textContent = `Track ${i + 1} of ${list.length}`
   $('mixwin').classList.toggle('is-playing', MP.playing && !MP.paused)
@@ -2681,7 +2682,7 @@ function renderMW(first) {
   $('mw-total').textContent = fmtTime(total)
   $('mw-progress').innerHTML = list.map((x, n) => `<span class="mbs${n < i ? ' done' : n === i ? ' now' : ''}" style="flex-grow:${segLen(x).toFixed(1)}"><i></i></span>`).join('')
   $('mw-list').innerHTML = list.map((x, n) => `<li><button type="button" class="${n === i ? 'on' : ''}" data-mwjump="${n}"><span class="tt">${n === i ? '<span class="dj-eq" aria-label="playing"><i></i><i></i><i></i></span>' : n + 1}</span><span><span class="ct">${x.approx ? '≈ ' : ''}${esc(x.title)}</span><span class="cm">${x.sub ? `<b class="sub-tag ${x.sub}">${MODE_NAMES[x.sub]}</b> ` : ''}${esc(mwShowName(x))}</span>${tagChips(x)}</span></button></li>`).join('')
-  if (t.id !== MW.curId) { const firstArt = !MW.curId || first; MW.curId = t.id; artMorphTo(t, firstArt ? 0 : (MP.lastFade || 1.6)); if (!firstArt && NV.on) nouvelle(t, MP.lastFade || 1.6) }
+  if (t.id !== MW.curId) { const firstArt = !MW.curId || first; MW.curId = t.id; artMorphTo(t, firstArt ? 0 : (MP.lastFade || 1.6)); const mm = document.querySelector('.mw-main'); mm.classList.remove('swap'); void mm.offsetWidth; mm.classList.add('swap') }
 }
 function mwProgress(inTrack) {
   const list = MP.list, t = list[MP.i]; if (!t) return
@@ -2715,14 +2716,11 @@ $('mix-bar').addEventListener('click', (e) => { if (!e.target.closest('button'))
 function mwPlMenu() {
   const t = (MP.list.length ? MP.list : MIX.tracks)[MP.i] || MIX.tracks[0]; if (!t) return
   const m = $('mw-pl-menu')
-  m.innerHTML = (MIX.saved.length ? `<p class="om-title">Add “${esc(t.title.split(' - ').pop().slice(0, 40))}” to a playlist</p>` : '') +
-    MIX.saved.map((p, n) => `<button type="button" role="menuitem" data-addpl="${n}">${esc(p.name)} <span class="cm">· ${p.tracks.length}</span></button>`).join('') +
-    `<p class="om-title">This track</p><button type="button" role="menuitem" data-likethis="1">More like this → new playlist</button>` +
+  m.innerHTML = '' +
+    `<p class="om-title">This track</p>` +
     `<button type="button" role="menuitem" data-mwnever="1">Never this style…</button>` +
-    `<button type="button" role="menuitem" data-mwsave="1">Save the mix to this device…</button>` +
     `<button type="button" role="menuitem" data-spotify="1">Add this track to Spotify</button>` +
-    `<button type="button" role="menuitem" data-spotifymix="1">Save the whole mix to Spotify</button>` +
-    `<form class="pl-new" id="pl-new"><input class="ms-input" id="pl-new-name" type="text" maxlength="60" placeholder="New playlist name" aria-label="New playlist name"><button class="ch-ok" type="submit">Create</button></form>`
+    `<button type="button" role="menuitem" data-spotifymix="1">Save these tracks to Spotify</button>`
   m.hidden = false
   const r = $('mw-addpl').getBoundingClientRect()
   m.style.top = `${r.bottom + 8}px`; m.style.left = `${Math.max(12, Math.min(innerWidth - m.offsetWidth - 12, r.right - m.offsetWidth))}px`
@@ -3005,7 +3003,7 @@ const FILMS = [
   { id: 'FilmsLumiere1', file: 'Films Lumiere 1.mp4', credit: 'Films Lumière — Louis & Auguste Lumière, 1895–1897 · public domain, Internet Archive' },
   { id: 'FilmsLumiere2', file: 'Films Lumiere 2.mp4', credit: 'Films Lumière — Louis & Auguste Lumière, 1895–1897 · public domain, Internet Archive' },
 ]
-const NV = { on: store.read('nouvelle', false), active: false, timers: [], film: null }
+const NV = { on: false, active: false, timers: [], film: null }
 const nvLater = (fn, ms) => NV.timers.push(setTimeout(fn, ms))
 function nouvelleStop() {
   NV.timers.forEach(clearTimeout); NV.timers = []; NV.active = false
@@ -3084,29 +3082,18 @@ function modeButtons() {
   $('mw-cruise').setAttribute('aria-pressed', String(MODE.on === 'cruise'))
   $('mixwin').classList.toggle('mode-cruise', MODE.on === 'cruise')
 }
+// Switch the energy: keep the track that's playing, replace everything after it
+// with tracks from that mode's library (the next blend goes straight into it).
 async function setMode(kind) {
-  if (MODE.busy) return
-  if (!MP.playing || !MP.list.length) { toast('Start the mix first, then switch the energy.'); return }
-  const turnOn = MODE.on !== kind
-  MODE.busy = true
-  modeClear()
-  MODE.on = turnOn ? kind : null
-  modeButtons()
-  if (turnOn) {
-    toast({ power: 'Power mode: finding hard-driving tracks…', chill: 'Chill mode: finding tracks to cool down with…', cruise: 'Cruise mode: finding steady, mid-energy tracks…' }[kind])
-    const picks = await modePicks(kind)
-    if (MODE.on !== kind) { MODE.busy = false; return }
-    if (!picks.length) { toast('No beat-mapped tracks to sub in yet — try again after the next update.'); MODE.on = null; modeButtons() }
-    else {
-      const subs = picks.map((t) => ({ ...t, sub: kind, xf: { power: 4, cruise: 8, chill: 16 }[kind] }))
-      MP.list.splice(MP.i + 1, 0, ...subs)
-      const bpms = picks.map((t) => MIX.feats.get(t.id)?.bpm).filter(Boolean)
-      toast(`${MODE_NAMES[kind]}: ${subs.length} tracks up next${bpms.length ? ` (~${Math.min(...bpms)}–${Math.max(...bpms)} BPM)` : ''}`)
-    }
-  } else toast(`${MODE_NAMES[kind]} off — back to your mix`)
-  if (MP.list === MIX.tracks) saveMix()
-  MODE.busy = false
-  renderMW(); renderMixBar()
+  if (!MP.playing || !MP.list.length || !MODE.on) { playMode(kind); return }
+  if (MODE.on === kind) { toast(`${MODE_NAMES[kind]} is already on`); return }
+  MODE.on = kind; modeButtons(); modeCards()
+  if (MW.meta) MW.meta.name = MODE_NAMES[kind]
+  MP.list.splice(MP.i + 1)
+  MP.list.push(...modeQueue(kind, null, MP.list))
+  PRO.planFor = ''; PRO.plan = null
+  renderMW()
+  toast(`${MODE_NAMES[kind]} — blending into it next`)
 }
 $('mw-power').addEventListener('click', () => setMode('power'))
 $('mw-chill').addEventListener('click', () => setMode('chill'))
@@ -3225,36 +3212,45 @@ renderNever()
 // ---------- Voice: say "power", "cruise" or "chill" (works through AirPods or EarPods mics) ----------
 // Tap Voice and speak one command. Safari on iPhone (iOS 14.5+) and Chrome support it.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition
-const VOICE = { rec: null, on: false, t: 0 }
-async function setModeTo(kind) {
-  if (!kind) { if (MODE.on) await setMode(MODE.on); else toast('Already playing your mix'); return }
-  if (MODE.on === kind) { toast(`${MODE_NAMES[kind]} is already on`); return }
-  await setMode(kind)
-}
+const VOICE = { rec: null, on: false, t: 0, hands: false, paused: false }
+async function setModeTo(kind) { await setMode(kind) }
 function voiceCommand(said) {
   const t = said.toLowerCase()
   const heard = $('voice-heard'); heard.textContent = `“${said.trim()}”`; heard.hidden = false; clearTimeout(VOICE.t); VOICE.t = setTimeout(() => { heard.hidden = true }, 2600)
   if (/\b(power|harder|hard|pump|energy|turn it up|go big)\b/.test(t)) return setModeTo('power')
-  if (/\b(cruise|cruising|middle|medium|steady|in between|between|groove)\b/.test(t)) return setModeTo('cruise')
-  if (/\b(chill|cool|calm|relax|slow|down)\b/.test(t)) return setModeTo('chill')
-  if (/\b(normal|off|my mix|reset|back to (the|my) mix)\b/.test(t)) return setModeTo(null)
+  if (/\b(cruise|cruising|crews|middle|medium|steady|in between|between|groove)\b/.test(t)) return setModeTo('cruise')
+  if (/\b(chill|chilled|cool|calm|relax|slow|down)\b/.test(t)) return setModeTo('chill')
   if (/\b(next|skip)\b/.test(t)) return mixNext()
   if (/\b(back|previous|last one)\b/.test(t)) return mixPlay(Math.max(0, MP.i - 1), MP.list)
   if (/\b(pause|stop|hold)\b/.test(t)) { if (MP.playing && !MP.paused) $('mw-toggle').click(); return }
   if (/\b(play|resume|go)\b/.test(t)) { if (!MP.playing || MP.paused) $('mw-toggle').click(); return }
-  toast('Try “power”, “cruise”, “chill”, “my mix”, “next” or “pause”')
+}
+// Hands-free: tap the mic once and it keeps listening (through AirPods when they're
+// connected) for "power", "cruise" or "chill" until you tap it again.
+function voiceUi() {
+  $('mw-voice').setAttribute('aria-pressed', String(VOICE.hands)); $('mw-voice').classList.toggle('hands', VOICE.hands)
+  $('mixwin').classList.toggle('listening', VOICE.hands)
+}
+function voiceStart() {
+  const r = new SR(); VOICE.rec = r
+  r.lang = navigator.language || 'en-US'; r.continuous = true; r.interimResults = false; r.maxAlternatives = 3
+  r.onresult = (e) => { const res = e.results[e.results.length - 1]; if (!res.isFinal && res.isFinal !== undefined) return; const alts = [...res].map((a) => a.transcript); voiceCommand(alts.find((a) => /power|cruise|crews|chill|cool|calm|next|skip|pause|play|back/i.test(a)) || alts[0]) }
+  r.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { VOICE.hands = false; voiceUi(); toast('Allow the microphone (and Siri & Dictation on iPhone) to use voice') } }
+  r.onend = () => {
+    if (!VOICE.hands) return
+    // keep listening while the player is open and the screen is on
+    if (document.hidden || !MW.open) { VOICE.paused = true; return }
+    setTimeout(() => { if (VOICE.hands) try { voiceStart() } catch { VOICE.hands = false; voiceUi(); toast('Tap the mic to listen again') } }, 250)
+  }
+  r.start()
 }
 function voiceListen() {
   if (!SR) { toast('Voice needs Safari on iPhone (iOS 14.5 or later) or Chrome'); return }
-  if (VOICE.on) { try { VOICE.rec.stop() } catch { /* stopped */ } return }
-  const r = new SR(); VOICE.rec = r
-  r.lang = navigator.language || 'en-US'; r.continuous = false; r.interimResults = false; r.maxAlternatives = 3
-  r.onstart = () => { VOICE.on = true; $('mw-voice').setAttribute('aria-pressed', 'true'); $('mixwin').classList.add('listening') }
-  r.onresult = (e) => { const res = e.results[e.results.length - 1]; const alts = [...res].map((a) => a.transcript); voiceCommand(alts.find((a) => /power|cruise|chill|cool|calm|next|skip|pause|play|mix|back/i.test(a)) || alts[0]) }
-  r.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('Allow the microphone (and Siri & Dictation on iPhone) to use voice'); else if (e.error === 'no-speech') toast('Didn’t catch that — tap Voice and say “power”, “cruise” or “chill”') }
-  r.onend = () => { VOICE.on = false; $('mw-voice').setAttribute('aria-pressed', 'false'); $('mixwin').classList.remove('listening') }
-  try { r.start() } catch { toast('Voice is busy — try again in a second') }
+  if (VOICE.hands) { VOICE.hands = false; voiceUi(); try { VOICE.rec?.stop() } catch { /* stopped */ } toast('Voice off'); return }
+  VOICE.hands = true; voiceUi()
+  try { voiceStart(); toast('Listening — say “power”, “cruise” or “chill”') } catch { VOICE.hands = false; voiceUi(); toast('Voice is busy — try again in a second') }
 }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && VOICE.hands && VOICE.paused && MW.open) { VOICE.paused = false; try { voiceStart() } catch { /* needs a tap */ } } })
 $('mw-voice').addEventListener('click', voiceListen)
 if (!SR) $('mw-voice').title = 'Voice needs Safari on iPhone (iOS 14.5+) or Chrome'
 
@@ -3473,7 +3469,7 @@ async function ensureMixable(list, from = 0, to = Infinity) {
 async function libraryFit(ia, ib, taken, A, B) {
   if (!ia?.gOut?.ok) return null
   const target = ib?.gIn?.ok ? (ia.gOut.bpm + ib.gIn.bpm) / 2 : ia.gOut.bpm
-  const pool = allTracks().filter((t) => epOf(t)?.beats && !t.moment && !isBlocked(t) && !taken.has(songKey(t)) && t.title.length > 6 && !/^(?:track|id)\s*\d*$/i.test(t.title.trim()))
+  const pool = (MODE.on && LIB.ready ? LIB[MODE.on] : allTracks()).filter((t) => epOf(t)?.beats && !t.moment && !isBlocked(t) && !taken.has(songKey(t)) && t.title.length > 6 && !/^(?:track|id)\s*\d*$/i.test(t.title.trim()))
   await Promise.all(pool.map(features))
   const near = pool.map((t) => [Math.abs((MIX.feats.get(t.id)?.bpm || 0) - target) + (hashNum(t.id + taken.size) % 100) / 400, t]).filter((x) => x[0] < 5).sort((x, y) => x[0] - y[0]).slice(0, 24).map((x) => x[1])
   let best = null, bestS = Infinity
@@ -3646,7 +3642,7 @@ function endThenNext(a, i, list) {
 // Style = tempo, key, beat style (where kicks and hats land), energy and genre,
 // matched across every episode with a beat map. The matches go into Mix Me Up
 // and into a new saved playlist named after the track.
-const cleanTitle = (t) => t.title.replace(/\s*\[[^\]]*\]\s*$/, '').trim()
+const cleanTitle = (t) => t.title.replace(/^\s*\d{1,3}[.)]\s*/, '').replace(/\s*\[[^\]]*\]\s*$/, '').trim()
 async function styleMatches(seed, n = 10) {
   const is = await mixInfo(seed), fseed = await features(seed)
   const g0 = is?.gIn || is?.gOut, sbpm = g0?.ok ? g0.bpm : fseed?.bpm
@@ -4041,3 +4037,89 @@ function mirrorHelp() {
   $('cast-help').showModal()
   $('cast-help').addEventListener('close', () => { $('ch-title').textContent = 'Can’t see your TV or speaker?' }, { once: true })
 }
+
+// ---------- Power · Cruise · Chill library ----------
+// Every track from every show that has a beat map, measured once (energy and
+// tempo, cached on this device) and sorted into three libraries. Each mode plays
+// nonstop from its own library with beat-matched blends, topping itself up.
+const LIB = { power: [], cruise: [], chill: [], ready: false, tab: store.read('lib-tab', 'power'), shown: 5, cache: store.read('featcache', {}) }
+// splits come from this library itself: the softest ~third is Chill, the
+// hardest ~third Power; tempo nudges the tracks near a split
+const CUT = { lo: 0.155, hi: 0.18 }
+function modeOf(f) {
+  if (!f) return null
+  const e = f.energy + ((f.bpm || 128) - 128) * 0.0008
+  return e >= CUT.hi ? 'power' : e < CUT.lo ? 'chill' : 'cruise'
+}
+const libOk = (t) => epOf(t)?.beats && !t.moment && t.title.length > 6 && !/^(?:track|id)\s*\d*$/i.test(t.title.trim()) && t.end - t.start >= 90
+async function buildLibrary() {
+  const pool = allTracks().filter(libOk)
+  for (const t of pool) { const c = LIB.cache[t.id]; if (c && !MIX.feats.has(t.id)) MIX.feats.set(t.id, { bpm: c[0], energy: c[1] }) }
+  let n = 0
+  for (const t of pool) {
+    if (!MIX.feats.has(t.id)) { await features(t); if (++n % 25 === 0) { sortLibrary(pool); await new Promise((r) => setTimeout(r, 0)) } }
+  }
+  sortLibrary(pool)
+  LIB.ready = true
+  const keep = {}; for (const t of pool) { const f = MIX.feats.get(t.id); if (f) keep[t.id] = [f.bpm, Math.round(f.energy * 1000) / 1000] }
+  try { store.write('featcache', keep) } catch { /* storage full */ }
+  renderLib()
+}
+function sortLibrary(pool) {
+  const es = pool.map((t) => MIX.feats.get(t.id)).filter(Boolean).map((f) => f.energy + ((f.bpm || 128) - 128) * 0.0008).sort((a, b) => a - b)
+  if (es.length > 30) { CUT.lo = es[Math.floor(es.length * 0.33)]; CUT.hi = es[Math.floor(es.length * 0.67)] }
+  LIB.power = []; LIB.cruise = []; LIB.chill = []
+  const seen = new Set()
+  for (const t of pool) { const m = modeOf(MIX.feats.get(t.id)); if (!m || isBlocked(t) || seen.has(songKey(t))) continue; seen.add(songKey(t)); LIB[m].push(t) }
+  modeCards(); renderLib()
+}
+function modeCards() {
+  document.querySelectorAll('[data-count]').forEach((el) => { const k = el.dataset.count, n = LIB[k].length; el.textContent = n ? `${n} tracks` : LIB.ready ? 'No tracks yet' : 'Sorting tracks…' })
+  document.querySelectorAll('.mode-card').forEach((c) => c.classList.toggle('on', MP.playing && MODE.on === c.dataset.mode))
+}
+function renderLib() {
+  const list = LIB[LIB.tab]
+  document.querySelectorAll('[data-libtab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.libtab === LIB.tab)))
+  const PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>'
+  $('lib-list').innerHTML = list.length ? list.slice(0, LIB.shown).map((t, n) => {
+    const f = MIX.feats.get(t.id)
+    return `<li><button type="button" data-libplay="${n}"><span class="lt">${esc(cleanTitle(t))}</span><span class="lm">${esc(showsById.get(t.show)?.name || '')}${f?.bpm ? ` · ~${f.bpm} BPM` : ''}</span><span class="lp">${PLAY}</span></button></li>`
+  }).join('') : `<li class="lib-empty">${LIB.ready ? 'Nothing here yet — more arrives with each hourly update.' : 'Measuring tracks…'}</li>`
+  $('lib-more').hidden = list.length <= LIB.shown
+}
+function modeQueue(kind, first, already = []) {
+  const taken = new Set(already.map(songKey)); if (first) taken.add(songKey(first))
+  const pool = LIB[kind].filter((t) => !taken.has(songKey(t)) && !isBlocked(t) && !PLAYED.has(songKey(t)))
+  const src = pool.length >= 6 ? pool : LIB[kind].filter((t) => !taken.has(songKey(t)) && !isBlocked(t))
+  const bag = src.slice().sort(() => Math.random() - 0.5)
+  const out = first ? [first] : []
+  let last = first || already[already.length - 1]
+  while (out.length < 12 && bag.length) {
+    // next: the closest tempo among a few random picks, never the same show twice in a row
+    const lb = MIX.feats.get(last?.id)?.bpm || 128
+    const cand = bag.slice(0, 8).filter((t) => t.show !== last?.show)
+    const pick = (cand.length ? cand : bag.slice(0, 8)).sort((a, b) => Math.abs((MIX.feats.get(a.id)?.bpm || lb) - lb) - Math.abs((MIX.feats.get(b.id)?.bpm || lb) - lb))[0]
+    bag.splice(bag.indexOf(pick), 1); out.push(pick); last = pick
+  }
+  return out.map((t) => ({ ...t, xf: { power: 4, cruise: 8, chill: 16 }[kind] }))
+}
+const PLAYED = new Set()
+function playMode(kind, first) {
+  if (!LIB[kind].length) { toast(LIB.ready ? `No ${MODE_NAMES[kind]} tracks yet` : 'Still measuring tracks — one moment…'); return }
+  MODE.on = kind; modeButtons()
+  const q = modeQueue(kind, first || null)
+  const pa = podigeeApp(); if (pa && !pa.player.media.paused) pa.player.pause()
+  mixPlay(0, q)
+  openMixWindow({ name: MODE_NAMES[kind], artists: [], genres: [] })
+  modeCards()
+}
+// keep the stream going: top up before it runs out
+setInterval(() => {
+  if (!MP.playing || !MODE.on) return
+  const t = MP.list[MP.i]; if (t) PLAYED.add(songKey(t))
+  if (MP.list.length - MP.i <= 3) MP.list.push(...modeQueue(MODE.on, null, MP.list))
+}, 4000)
+document.querySelector('.mode-cards').addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (!b) return; if (MP.playing && MODE.on) { setMode(b.dataset.mode); openMixWindow({ name: MODE_NAMES[b.dataset.mode] }) } else playMode(b.dataset.mode) })
+document.querySelector('.lib-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-libtab]'); if (!b) return; LIB.tab = b.dataset.libtab; LIB.shown = 5; store.write('lib-tab', LIB.tab); renderLib() })
+$('lib-list').addEventListener('click', (e) => { const b = e.target.closest('[data-libplay]'); if (b) playMode(LIB.tab, LIB[LIB.tab][Number(b.dataset.libplay)]) })
+$('lib-more').addEventListener('click', () => { LIB.shown += 15; renderLib() })
