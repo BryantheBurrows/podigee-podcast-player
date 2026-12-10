@@ -286,6 +286,7 @@ const SECTION = 600 // seconds per section when a show publishes no track times
 const SPEEDS = [1, 1.25, 1.5, 2, 0.75]
 let segs = { kind: 'none', items: [] } // items: [{ start, title }]
 let untimed = []
+let trackSource = 'none'
 let dragT = null
 
 const toSec = (str) => str.split(':').map(Number).reduce((a, n) => a * 60 + n, 0)
@@ -325,8 +326,21 @@ function position() {
   return p.media.src ? p.media.currentTime : p.currentTimeInSeconds || resumeAt(current?.id) || 0
 }
 
-function setDeckEpisode(ep) {
+// Track starts for an episode: the show's own times, or the starts the hourly
+// run found by listening to the mix (named from the show's numbered tracklist).
+function trackPlan(ep) {
   const { timed, plain } = parseTracklist(ep.description, ep.duration)
+  if (timed.length) return { timed, plain, source: 'times' }
+  const cues = Array.isArray(ep.cues) ? ep.cues.filter((x) => Number.isFinite(x)) : []
+  if (cues.length >= 3) {
+    const named = ep.cueMethod === 'list' && plain.length
+    return { timed: cues.map((start, i) => ({ start, title: named && plain[i] ? plain[i] : plain[i] || `Track ${i + 1}` })), plain, source: ep.cueMethod === 'list' ? 'detected' : 'estimated' }
+  }
+  return { timed: [], plain, source: 'none' }
+}
+function setDeckEpisode(ep) {
+  const { timed, plain, source } = trackPlan(ep)
+  trackSource = source
   untimed = plain
   if (timed.length) segs = { kind: 'track', items: timed[0].start > 0 ? [{ start: 0, title: 'Intro' }, ...timed] : timed }
   else if ((ep.duration || 0) > SECTION * 2) segs = { kind: 'section', items: Array.from({ length: Math.ceil(ep.duration / SECTION) }, (_, i) => ({ start: i * SECTION, title: '' })) }
@@ -341,7 +355,9 @@ function setDeckEpisode(ep) {
   D.tlToggle.hidden = !(segs.kind === 'track' || plain.length)
   D.tracklist.hidden = true; D.tlToggle.setAttribute('aria-expanded', 'false')
   if (segs.kind === 'track') {
-    D.tracklist.innerHTML = segs.items.map((t, i) => `<li><button type="button" data-seek="${t.start}" data-i="${i}"><span class="tt">${esc(fmtTime(t.start))}</span><span>${esc(t.title)}</span></button></li>`).join('')
+    const note = trackSource === 'detected' ? '<li class="note">Track starts found by listening to the mix — they can be a few seconds out.</li>'
+      : trackSource === 'estimated' ? '<li class="note">This show doesn’t publish a tracklist, so tracks were found by listening to the mix and numbered.</li>' : ''
+    D.tracklist.innerHTML = note + segs.items.map((t, i) => `<li><button type="button" data-seek="${t.start}" data-i="${i}"><span class="tt">${esc(fmtTime(t.start))}</span><span>${esc(t.title)}</span></button></li>`).join('')
   } else if (plain.length) {
     D.tracklist.innerHTML = `<li class="note">This show doesn't publish track times, so these can't be jumped to.</li>` +
       plain.map((t, i) => `<li><div class="row"><span class="tt">${i + 1}</span><span>${esc(t)}</span></div></li>`).join('')
@@ -1401,10 +1417,10 @@ function describeTrack(title) {
   return { artists: [...new Set(artists)], label }
 }
 function episodeTracks(ep) {
-  const { timed, plain } = parseTracklist(ep.description, ep.duration)
+  const { timed, plain, source } = trackPlan(ep)
   const out = []
   if (timed.length) {
-    timed.forEach((t, i) => out.push({ start: t.start, end: timed[i + 1]?.start || ep.duration || t.start + 300, title: t.title, approx: false }))
+    timed.forEach((t, i) => out.push({ start: t.start, end: timed[i + 1]?.start || ep.duration || t.start + 300, title: t.title, approx: source === 'estimated' }))
   } else if (plain.length >= 3 && ep.duration) {
     const n = plain.length, slot = ep.duration / n
     plain.forEach((t, i) => out.push({ start: Math.round(i * slot), end: Math.round((i + 1) * slot), title: t, approx: true }))
