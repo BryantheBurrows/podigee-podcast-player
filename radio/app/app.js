@@ -1484,6 +1484,7 @@ const songKey = (t) => t.title.toLowerCase().replace(/\[[^\]]*\]/g, '').replace(
 function mixAdd(t) {
   if (!t) { toast('Start an episode first, then add what’s playing.'); return }
   if (MIX.tracks.some((x) => x.id === t.id || (!t.moment && songKey(x) === songKey(t)))) { toast('That one’s already in your mix.'); return }
+  { const r = isBlocked(t); if (r) { toast(`You said never: ${r.v}. Unblock it under Mix Me Up.`); return } }
   MIX.tracks.push(t)
   saveMix(); renderMix()
   toast(`Added to Mix Me Up: ${t.title}`)
@@ -1500,12 +1501,13 @@ function renderMix() {
     return `<li class="mix-item${MP.playing && MP.list === MIX.tracks && MP.i === n ? ' on' : ''}">
       <span class="mi-n">${n + 1}</span>
       <span class="mi-main"><span class="ct">${t.approx ? '≈ ' : ''}${esc(t.title)}</span><span class="cm">${t.ext ? `Your track · ${esc(t.ext.genre || 'preview')} · beat ${esc(t.bed?.mode || 'subtle')}` : `${esc(s?.name || '')} · ${esc(fmtTime(t.start))}`}${t.ext ? ' · 0:30 preview' : `–${esc(fmtTime(t.end))}`} ${bpmTag(f)}</span>${tagChips(t)}</span>
-      <button class="del" type="button" data-mixdel="${n}" aria-label="Remove ${esc(t.title)} from the mix">Remove</button>
+      <span class="mi-acts"><button class="del" type="button" data-mixdel="${n}" aria-label="Remove ${esc(t.title)} from the mix">Remove</button><button class="del never" type="button" data-never="${n}" aria-haspopup="true" aria-label="Never add tracks like ${esc(t.title)}">Never</button></span>
     </li>`
   }).join('') || '<li class="mix-empty">Add tracks with the Mix me up button while you listen.</li>'
   const n = MIX.tracks.length
   const mins = Math.round(MIX.tracks.reduce((a, t) => a + Math.max(0, t.end - t.start - XF), 0) / 60)
   const top = mixTopTags(MIX.tracks)
+  renderNever()
   $('mix-arc').textContent = n ? `${n} track${n === 1 ? '' : 's'} · about ${mins} min · ${MIX.manual ? 'your order' : 'warm-up → peak → cool-down'}${top.length ? ` · ${top.join(', ')}` : ''}` : ''
   for (const id of ['mix-play', 'mix-save', 'mix-share', 'mix-clear', 'mix-more', 'mix-create']) if ($(id)) $(id).disabled = !n
   if ($('dj-open')) $('dj-open').disabled = n < 2
@@ -1618,6 +1620,10 @@ function mediaSessionFor(t) {
     navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artists.join(', ') || s?.host || '', album: 'Mix Me Up · Afterglowing', artwork: s?.image ? [{ src: s.image }] : [] })
     navigator.mediaSession.setActionHandler('nexttrack', () => mixNext())
     navigator.mediaSession.setActionHandler('previoustrack', () => mixPlay(MP.i - 1, MP.list))
+    navigator.mediaSession.setActionHandler('seekto', (d) => seekInTrack(d.seekTime))
+    navigator.mediaSession.setActionHandler('seekforward', (d) => seekBy(d.seekOffset || 15))
+    navigator.mediaSession.setActionHandler('seekbackward', (d) => seekBy(-(d.seekOffset || 15)))
+    LOCK.at = -99
   } catch { /* not supported */ }
 }
 $('mix-play').addEventListener('click', async () => { await autoOrder(); renderMix(); mixPlay(0); openMixWindow() })
@@ -1641,7 +1647,7 @@ async function suggestions(limit = 8, perEp = 2) {
   const fs = (await Promise.all(MIX.tracks.map(features))).filter(Boolean)
   const avgE = fs.length ? fs.reduce((a, f) => a + f.energy, 0) / fs.length : null
   const bpms = fs.map((f) => f.bpm).filter(Boolean); const avgB = bpms.length ? bpms.reduce((a, b) => a + b, 0) / bpms.length : null
-  const pool = allTracks().filter((t) => !inMix.has(t.id))
+  const pool = allTracks().filter((t) => !inMix.has(t.id) && !isBlocked(t))
   // energy only for tracks of episodes with beat maps (loads a few small files)
   await Promise.all(pool.filter((t) => epOf(t)?.beats).slice(0, 400).map(features))
   const score = (t) => {
@@ -1788,6 +1794,7 @@ function buildMixSegments() {
   mixProgress(0)
 }
 function mixProgress(inTrack) {
+  lockScreenPos(inTrack)
   if (MW.open) mwProgress(inTrack)
   const t = MP.list[MP.i]; if (!t) return
   const cur = $('mb-progress').children[MP.i]
@@ -2062,7 +2069,7 @@ async function vibeFor(seed, limit = 10) {
   for (const a of seedArtists) for (const [b, w] of g.get(a) || []) if (!seedArtists.includes(b)) near.set(b, (near.get(b) || 0) + w)
   const seedF = await features(seed)
   const seen = new Set([songKey(seed)])
-  const pool = allTracks().filter((t) => t.id !== seed.id)
+  const pool = allTracks().filter((t) => t.id !== seed.id && !isBlocked(t))
   await Promise.all(pool.filter((t) => epOf(t)?.beats).slice(0, 400).map(features))
   const score = (t) => {
     let s = 0
@@ -2632,12 +2639,13 @@ function renderMW(first) {
   const total = list.reduce((a, x) => a + segLen(x), 0)
   $('mw-total').textContent = fmtTime(total)
   $('mw-progress').innerHTML = list.map((x, n) => `<span class="mbs${n < i ? ' done' : n === i ? ' now' : ''}" style="flex-grow:${segLen(x).toFixed(1)}"><i></i></span>`).join('')
-  $('mw-list').innerHTML = list.map((x, n) => `<li><button type="button" class="${n === i ? 'on' : ''}" data-mwjump="${n}"><span class="tt">${n === i ? '<span class="dj-eq" aria-label="playing"><i></i><i></i><i></i></span>' : n + 1}</span><span><span class="ct">${x.approx ? '≈ ' : ''}${esc(x.title)}</span><span class="cm">${x.sub ? `<b class="sub-tag ${x.sub}">${x.sub === 'power' ? 'Power' : 'Chill'}</b> ` : ''}${esc(mwShowName(x))}</span>${tagChips(x)}</span></button></li>`).join('')
+  $('mw-list').innerHTML = list.map((x, n) => `<li><button type="button" class="${n === i ? 'on' : ''}" data-mwjump="${n}"><span class="tt">${n === i ? '<span class="dj-eq" aria-label="playing"><i></i><i></i><i></i></span>' : n + 1}</span><span><span class="ct">${x.approx ? '≈ ' : ''}${esc(x.title)}</span><span class="cm">${x.sub ? `<b class="sub-tag ${x.sub}">${MODE_NAMES[x.sub]}</b> ` : ''}${esc(mwShowName(x))}</span>${tagChips(x)}</span></button></li>`).join('')
   if (t.id !== MW.curId) { const firstArt = !MW.curId || first; MW.curId = t.id; artMorphTo(t, firstArt ? 0 : (MP.lastFade || 1.6)); if (!firstArt && NV.on) nouvelle(t, MP.lastFade || 1.6) }
 }
 function mwProgress(inTrack) {
   const list = MP.list, t = list[MP.i]; if (!t) return
   MW.prog = inTrack / segLen(t)
+  songScrub(inTrack)
   const cur = $('mw-progress').children[MP.i]
   if (cur) cur.firstElementChild.style.width = `${Math.max(0, Math.min(100, (inTrack / segLen(t)) * 100))}%`
   const before = list.slice(0, MP.i).reduce((a, x) => a + segLen(x), 0)
@@ -2680,6 +2688,7 @@ $('mw-pl-menu').addEventListener('click', (e) => {
   const t = (MP.list.length ? MP.list : MIX.tracks)[MP.i]; const p = MIX.saved[Number(b.dataset.addpl)]
   if (!t || !p) return
   if (p.tracks.some((x) => x.id === t.id)) toast(`Already in ${p.name}`)
+  else if (isBlocked(t)) toast(`You said never: ${isBlocked(t).v}`)
   else { p.tracks.push({ ...t }); saveMix(); renderMix(); toast(`Added to ${p.name}`) }
   $('mw-pl-menu').hidden = true
 })
@@ -2990,6 +2999,7 @@ $('mw-nouvelle').setAttribute('aria-checked', String(NV.on))
 // Chill picks the softest, slowest ones with long 16 s blends to cool down. Turning a mode off,
 // or switching to the other, takes its unplayed tracks back out.
 const MODE = { on: null, busy: false }
+const MODE_NAMES = { power: 'Power', cruise: 'Cruise', chill: 'Chill' }
 const MODE_N = 3
 function modeClear(kind) {
   const list = MP.list
@@ -2998,14 +3008,15 @@ function modeClear(kind) {
 async function modePicks(kind) {
   const list = MP.list
   const seen = new Set(list.map(songKey)), ids = new Set(list.map((t) => t.id))
-  const pool = allTracks().filter((t) => epOf(t)?.beats && !t.moment && !/^(?:track|id)\s*\d*$/i.test(t.title.trim()) && t.title.length > 6 && !ids.has(t.id) && !seen.has(songKey(t)))
+  const pool = allTracks().filter((t) => epOf(t)?.beats && !isBlocked(t) && !t.moment && !/^(?:track|id)\s*\d*$/i.test(t.title.trim()) && t.title.length > 6 && !ids.has(t.id) && !seen.has(songKey(t)))
   // tracks from episodes with beat maps only — they're the ones whose energy we actually know
   const cand = pool.sort((a, b) => hashNum(a.id + kind) - hashNum(b.id + kind)).slice(0, 360)
   await Promise.all(cand.map(features))
   const score = (t) => {
     const f = MIX.feats.get(t.id); if (!f) return null
     const bpm = f.bpm || 128
-    const s = kind === 'power' ? f.energy * 3 + Math.max(0, bpm - 126) / 10 : (0.6 - f.energy) * 3 + Math.max(0, 128 - bpm) / 10
+    const s = kind === 'power' ? f.energy * 3 + Math.max(0, bpm - 126) / 10 : kind === 'chill' ? (0.6 - f.energy) * 3 + Math.max(0, 128 - bpm) / 10
+      : 1.5 - Math.abs(f.energy - 0.168) * 40 - Math.abs(bpm - 128) / 8 // cruise: steady middle energy, ~128 BPM
     return s + genreScore(t) * 0.25 - (t.approx ? 0.2 : 0)
   }
   const ranked = cand.map((t) => [score(t), t]).filter((x) => x[0] != null).sort((a, b) => b[0] - a[0])
@@ -3018,6 +3029,8 @@ function modeButtons() {
   $('mw-chill').setAttribute('aria-pressed', String(MODE.on === 'chill'))
   $('mixwin').classList.toggle('mode-power', MODE.on === 'power')
   $('mixwin').classList.toggle('mode-chill', MODE.on === 'chill')
+  $('mw-cruise').setAttribute('aria-pressed', String(MODE.on === 'cruise'))
+  $('mixwin').classList.toggle('mode-cruise', MODE.on === 'cruise')
 }
 async function setMode(kind) {
   if (MODE.busy) return
@@ -3028,23 +3041,24 @@ async function setMode(kind) {
   MODE.on = turnOn ? kind : null
   modeButtons()
   if (turnOn) {
-    toast(kind === 'power' ? 'Power mode: finding hard-driving tracks…' : 'Chill mode: finding tracks to cool down with…')
+    toast({ power: 'Power mode: finding hard-driving tracks…', chill: 'Chill mode: finding tracks to cool down with…', cruise: 'Cruise mode: finding steady, mid-energy tracks…' }[kind])
     const picks = await modePicks(kind)
     if (MODE.on !== kind) { MODE.busy = false; return }
     if (!picks.length) { toast('No beat-mapped tracks to sub in yet — try again after the next update.'); MODE.on = null; modeButtons() }
     else {
-      const subs = picks.map((t) => ({ ...t, sub: kind, xf: kind === 'power' ? 4 : 16 }))
+      const subs = picks.map((t) => ({ ...t, sub: kind, xf: { power: 4, cruise: 8, chill: 16 }[kind] }))
       MP.list.splice(MP.i + 1, 0, ...subs)
       const bpms = picks.map((t) => MIX.feats.get(t.id)?.bpm).filter(Boolean)
-      toast(`${kind === 'power' ? 'Power' : 'Chill'}: ${subs.length} tracks up next${bpms.length ? ` (~${Math.min(...bpms)}–${Math.max(...bpms)} BPM)` : ''}`)
+      toast(`${MODE_NAMES[kind]}: ${subs.length} tracks up next${bpms.length ? ` (~${Math.min(...bpms)}–${Math.max(...bpms)} BPM)` : ''}`)
     }
-  } else toast(kind === 'power' ? 'Power off — back to your mix' : 'Chill off — back to your mix')
+  } else toast(`${MODE_NAMES[kind]} off — back to your mix`)
   if (MP.list === MIX.tracks) saveMix()
   MODE.busy = false
   renderMW(); renderMixBar()
 }
 $('mw-power').addEventListener('click', () => setMode('power'))
 $('mw-chill').addEventListener('click', () => setMode('chill'))
+$('mw-cruise').addEventListener('click', () => setMode('cruise'))
 
 // ---------- Tags for every track in your mixes ----------
 // Worked out from the track itself: its genre (title, label words and the show,
@@ -3080,15 +3094,164 @@ function trackTags(t) {
   const v = /intro edit/i.test(t.title) ? 'Intro edit' : /\bdub\b/i.test(t.title) ? 'Dub' : /extended/i.test(t.title) ? 'Extended' : /remix|rework|\brmx\b/i.test(t.title) ? 'Remix' : /\b(?:original|club) mix\b/i.test(t.title) ? 'Original mix' : ''
   if (v) out.push({ k: 'version', label: v })
   if (t.label) out.push({ k: 'label', label: t.label.trim() })
-  if (t.sub) out.push({ k: t.sub, label: t.sub === 'power' ? 'Power' : 'Chill' })
+  if (t.sub) out.push({ k: t.sub, label: MODE_NAMES[t.sub] })
   return out
 }
 function tagChips(t) {
-  const tags = trackTags(t).filter((x) => x.k !== 'power' && x.k !== 'chill')
+  const tags = trackTags(t).filter((x) => !MODE_NAMES[x.k])
   return tags.length ? `<span class="tags">${tags.map((x) => `<span class="tag t-${x.k}">${esc(x.label)}</span>`).join('')}</span>` : ''
 }
 function mixTopTags(list, n = 3) {
   const c = new Map()
   for (const t of list) for (const x of trackTags(t)) if (x.k === 'genre' || x.k === 'mood' || x.k === 'energy') c.set(x.label, (c.get(x.label) || 0) + 1)
   return [...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).filter(([, k]) => k > 1 || list.length < 3).map(([l]) => l)
+}
+
+// ---------- Never this style: a rule that keeps tracks like this out of every mix ----------
+// The rule is the track's genre, an artist on it, or its label. Mixes, Power,
+// Cruise and Chill, "More like these", "Keep this vibe going" and Add to playlist
+// all skip anything that matches. Unblock from the list under Mix Me Up.
+const NEVER = { rules: store.read('never', []), t: null }
+function isBlocked(t) {
+  if (!NEVER.rules.length || !t) return null
+  const genre = (trackTags(t).find((x) => x.k === 'genre')?.label || '').toLowerCase()
+  const arts = (t.artists || []).map((a) => a.toLowerCase()), label = (t.label || '').trim().toLowerCase()
+  return NEVER.rules.find((r) => { const v = r.v.toLowerCase(); return r.k === 'genre' ? v === genre : r.k === 'artist' ? arts.includes(v) : r.k === 'label' ? v === label : false }) || null
+}
+function neverMenu(t, anchor) {
+  NEVER.t = t
+  const m = $(anchor.closest('#mixwin') ? 'mw-pl-menu' : 'never-menu')
+  const genre = trackTags(t).find((x) => x.k === 'genre')?.label
+  const opts = [genre && ['genre', genre, `This genre: ${genre}`], ...(t.artists || []).slice(0, 3).map((a) => ['artist', a, `This artist: ${a}`]), t.label && ['label', t.label.trim(), `This label: ${t.label.trim()}`]].filter(Boolean)
+  m.innerHTML = `<p class="om-title">Never add tracks like this again</p>` + opts.map(([k, v, l]) => `<button type="button" role="menuitem" data-neverk="${k}" data-neverv="${esc(v)}">${esc(l)}</button>`).join('') +
+    `<p class="om-note">Removes what’s coming up that matches and keeps it out of every mix and playlist from now on.</p>`
+  m.hidden = false
+  const r = anchor.getBoundingClientRect()
+  m.style.top = `${Math.min(innerHeight - m.offsetHeight - 12, r.bottom + 8)}px`; m.style.left = `${Math.max(12, Math.min(innerWidth - m.offsetWidth - 12, r.right - m.offsetWidth))}px`
+  m.querySelector('button')?.focus()
+}
+function addNever(k, v) {
+  if (!NEVER.rules.some((r) => r.k === k && r.v.toLowerCase() === v.toLowerCase())) NEVER.rules.push({ k, v })
+  store.write('never', NEVER.rules)
+  // take matching tracks out of the mix and out of what's coming up
+  const live = MP.playing && MP.list.length
+  const cur = live ? MP.list[MP.i] : null
+  let gone = 0
+  for (let n = MIX.tracks.length - 1; n >= 0; n--) { const t = MIX.tracks[n]; if (t !== cur && isBlocked(t)) { MIX.tracks.splice(n, 1); gone++ } }
+  if (live && MP.list !== MIX.tracks) for (let n = MP.list.length - 1; n > MP.i; n--) if (isBlocked(MP.list[n])) { MP.list.splice(n, 1); gone++ }
+  if (live && MP.list === MIX.tracks) MP.i = Math.max(0, MIX.tracks.indexOf(cur))
+  saveMix(); renderMix()
+  if (MW.open) renderMW()
+  toast(`Never again: ${v}${gone ? ` · ${gone} removed` : ''}${cur && isBlocked(cur) ? ' · skipping this one' : ''}`)
+  if (cur && isBlocked(cur)) setTimeout(() => mixNext(), 600)
+}
+function renderNever() {
+  const el = $('never-list'); if (!el) return
+  el.hidden = !NEVER.rules.length
+  el.innerHTML = NEVER.rules.length ? `<span class="cm">Never:</span> ${NEVER.rules.map((r, n) => `<button type="button" class="never-chip" data-unnever="${n}" aria-label="Allow ${esc(r.v)} again">${esc(r.v)} <span aria-hidden="true">×</span></button>`).join('')}` : ''
+}
+$('never-list').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-unnever]'); if (!b) return
+  const [r] = NEVER.rules.splice(Number(b.dataset.unnever), 1); store.write('never', NEVER.rules); renderNever(); toast(`${r.v} is allowed again`)
+})
+$('mw-never').addEventListener('click', (e) => {
+  const m = $('mw-pl-menu'); if (!m.hidden && m.querySelector('[data-neverk]')) { m.hidden = true; return }
+  const t = (MP.list.length ? MP.list : MIX.tracks)[MP.playing ? MP.i : 0]; if (t) neverMenu(t, e.currentTarget)
+})
+$('mix-list').addEventListener('click', (e) => { const b = e.target.closest('[data-never]'); if (b) neverMenu(MIX.tracks[Number(b.dataset.never)], b) })
+for (const id of ['never-menu', 'mw-pl-menu']) $(id).addEventListener('click', (e) => {
+  const b = e.target.closest('[data-neverk]'); if (!b) return
+  e.currentTarget.hidden = true; addNever(b.dataset.neverk, b.dataset.neverv)
+})
+document.addEventListener('pointerdown', (e) => { const m = $('never-menu'); if (!m.hidden && !m.contains(e.target) && !e.target.closest('[data-never]')) m.hidden = true })
+renderNever()
+
+// ---------- Voice: say "power", "cruise" or "chill" (works through AirPods or EarPods mics) ----------
+// Tap Voice and speak one command. Safari on iPhone (iOS 14.5+) and Chrome support it.
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition
+const VOICE = { rec: null, on: false, t: 0 }
+async function setModeTo(kind) {
+  if (!kind) { if (MODE.on) await setMode(MODE.on); else toast('Already playing your mix'); return }
+  if (MODE.on === kind) { toast(`${MODE_NAMES[kind]} is already on`); return }
+  await setMode(kind)
+}
+function voiceCommand(said) {
+  const t = said.toLowerCase()
+  const heard = $('voice-heard'); heard.textContent = `“${said.trim()}”`; heard.hidden = false; clearTimeout(VOICE.t); VOICE.t = setTimeout(() => { heard.hidden = true }, 2600)
+  if (/\b(power|harder|hard|pump|energy|turn it up|go big)\b/.test(t)) return setModeTo('power')
+  if (/\b(cruise|cruising|middle|medium|steady|in between|between|groove)\b/.test(t)) return setModeTo('cruise')
+  if (/\b(chill|cool|calm|relax|slow|down)\b/.test(t)) return setModeTo('chill')
+  if (/\b(normal|off|my mix|reset|back to (the|my) mix)\b/.test(t)) return setModeTo(null)
+  if (/\b(next|skip)\b/.test(t)) return mixNext()
+  if (/\b(back|previous|last one)\b/.test(t)) return mixPlay(Math.max(0, MP.i - 1), MP.list)
+  if (/\b(pause|stop|hold)\b/.test(t)) { if (MP.playing && !MP.paused) $('mw-toggle').click(); return }
+  if (/\b(play|resume|go)\b/.test(t)) { if (!MP.playing || MP.paused) $('mw-toggle').click(); return }
+  toast('Try “power”, “cruise”, “chill”, “my mix”, “next” or “pause”')
+}
+function voiceListen() {
+  if (!SR) { toast('Voice needs Safari on iPhone (iOS 14.5 or later) or Chrome'); return }
+  if (VOICE.on) { try { VOICE.rec.stop() } catch { /* stopped */ } return }
+  const r = new SR(); VOICE.rec = r
+  r.lang = navigator.language || 'en-US'; r.continuous = false; r.interimResults = false; r.maxAlternatives = 3
+  r.onstart = () => { VOICE.on = true; $('mw-voice').setAttribute('aria-pressed', 'true'); $('mixwin').classList.add('listening') }
+  r.onresult = (e) => { const res = e.results[e.results.length - 1]; const alts = [...res].map((a) => a.transcript); voiceCommand(alts.find((a) => /power|cruise|chill|cool|calm|next|skip|pause|play|mix|back/i.test(a)) || alts[0]) }
+  r.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('Allow the microphone (and Siri & Dictation on iPhone) to use voice'); else if (e.error === 'no-speech') toast('Didn’t catch that — tap Voice and say “power”, “cruise” or “chill”') }
+  r.onend = () => { VOICE.on = false; $('mw-voice').setAttribute('aria-pressed', 'false'); $('mixwin').classList.remove('listening') }
+  try { r.start() } catch { toast('Voice is busy — try again in a second') }
+}
+$('mw-voice').addEventListener('click', voiceListen)
+if (!SR) $('mw-voice').title = 'Voice needs Safari on iPhone (iOS 14.5+) or Chrome'
+
+// ---------- Song scrubber: big, draggable, and on the lock screen too ----------
+// One bar for the song that's playing: elapsed on the left, time left on the
+// right, a thick bar with a large handle to drag or tap anywhere on. The same
+// position goes to the iPhone lock screen, Control Center and AirPods controls,
+// so you can scrub or jump 15 s without unlocking the phone on a run.
+const SCRUB = { drag: false }
+const songLen = (t) => Math.max(1, t.end - t.start)
+function songScrub(inTrack, preview) {
+  const t = MP.list[MP.i]; if (!t) return
+  if (SCRUB.drag && preview == null) return
+  const len = songLen(t), at = Math.max(0, Math.min(len, preview ?? inTrack)), pct = (at / len) * 100
+  $('mw-s-fill').style.width = `${pct}%`; $('mw-s-thumb').style.left = `${pct}%`
+  $('mw-s-el').textContent = fmtTime(at); $('mw-s-left').textContent = `−${fmtTime(len - at)}`
+  const sc = $('mw-scrub'); sc.setAttribute('aria-valuemax', String(Math.round(len))); sc.setAttribute('aria-valuenow', String(Math.round(at))); sc.setAttribute('aria-valuetext', `${fmtTime(at)} of ${fmtTime(len)}`)
+}
+function seekInTrack(sec) {
+  const t = MP.list[MP.i], a = MP.decks[MP.d]; if (!t || !MP.playing) return
+  // keep a little room before the end so the next blend still happens
+  const room = (MP.canFade ? xfOf(t) : 0) + 1.5
+  const to = Math.max(0, Math.min(songLen(t) - room, sec))
+  try { a.currentTime = t.start + to } catch { return }
+  songScrub(to); LOCK.at = -99; lockScreenPos(to)
+}
+function seekBy(d) { const t = MP.list[MP.i]; if (t) seekInTrack(MP.decks[MP.d].currentTime - t.start + d) }
+const LOCK = { at: -99 }
+function lockScreenPos(inTrack) {
+  const t = MP.list[MP.i]; if (!t || !navigator.mediaSession?.setPositionState) return
+  if (Math.abs(inTrack - LOCK.at) < 5) return // only when it drifts, not on every tick
+  LOCK.at = inTrack
+  try { navigator.mediaSession.setPositionState({ duration: songLen(t), position: Math.max(0, Math.min(songLen(t), inTrack)), playbackRate: 1 }) } catch { /* not supported */ }
+}
+{
+  const sc = $('mw-scrub')
+  const ratio = (e) => { const r = sc.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) }
+  const tip = $('mw-s-tip')
+  const show = (e) => {
+    const t = MP.list[MP.i]; if (!t) return 0
+    const x = ratio(e) * songLen(t)
+    songScrub(0, x); tip.hidden = false; tip.textContent = fmtTime(x); tip.style.left = `${ratio(e) * 100}%`
+    return x
+  }
+  sc.addEventListener('pointerdown', (e) => {
+    if (!MP.playing || !MP.list[MP.i]) return
+    e.preventDefault(); SCRUB.drag = true; sc.classList.add('dragging'); sc.setPointerCapture?.(e.pointerId); show(e)
+  })
+  sc.addEventListener('pointermove', (e) => { if (SCRUB.drag) show(e) })
+  const end = (e) => { if (!SCRUB.drag) return; const x = show(e); SCRUB.drag = false; sc.classList.remove('dragging'); tip.hidden = true; seekInTrack(x) }
+  sc.addEventListener('pointerup', end); sc.addEventListener('pointercancel', () => { SCRUB.drag = false; sc.classList.remove('dragging'); tip.hidden = true })
+  sc.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 15, ArrowUp: 15, ArrowLeft: -15, ArrowDown: -15, PageUp: 60, PageDown: -60 }[e.key]
+    if (step) { e.preventDefault(); seekBy(step) } else if (e.key === 'Home') { e.preventDefault(); seekInTrack(0) }
+  })
 }
