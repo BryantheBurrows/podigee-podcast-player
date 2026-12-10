@@ -88,6 +88,7 @@ async function load() {
   MIX.pool = null
   renderMix()
   openSharedMix()
+  likeFromUrl()
 
   const fromHash = decodeURIComponent((location.hash.match(/play=([^&]+)/) || [])[1] || '')
   const target = episodes.find((e) => e.id === fromHash)
@@ -1564,6 +1565,7 @@ function mixPlay(i, list = MIX.tracks, fadeSecs = 3) {
   MP.i = Math.max(0, Math.min(i, list.length - 1))
   if (!loadDeck(a, list[MP.i])) { mixNext(); return }
   MP.curId = list[MP.i].id
+  clearInterval(PRO.sync); clearInterval(PRO.glide); PRO.planFor = ''; PRO.plan = null; setStretch(a, 1); a.muted = false
   const blend = MP.canFade && !prev.paused && fadeSecs > 0
   MP.lastFade = blend ? fadeSecs : (prev.paused ? 0 : 1.6)
   setBase(a, blend ? 0 : 1)
@@ -1595,6 +1597,15 @@ function mixTick(e) {
   const t = MP.list[MP.i]; if (!t) return
   if (MX.manual) { if (a.currentTime >= t.end - 0.3) mxCommit(); mixProgress(a.currentTime - t.start); return }
   const lead = MP.canFade && xfOf(t) > 0 ? xfOf(t) : 0.3
+  const nx = MP.list[MP.i + 1]
+  if (nx && !MP.fading) {
+    proPrepare(t, nx)
+    const pl = PRO.plan
+    if (pl && !pl.failed && pl.key === `${t.id}>${MP.list[MP.i + 1]?.id}` && a.currentTime >= pl.outStart - PREROLL && a.currentTime < pl.outStart + 1) { proTransition(pl); mixProgress(a.currentTime - t.start); return }
+  }
+  // no clean blend for this pair: don't mix — let this one fade out alone, then start the next
+  const strict = nx && !t.ext && !nx.ext && PRO.plan?.failed && PRO.plan.key === `${t.id}>${nx.id}`
+  if (strict && !MP.fading && a.currentTime >= t.end - 2.5) { endThenNext(a, MP.i, MP.list); mixProgress(a.currentTime - t.start); return }
   if (a.currentTime >= t.end - lead && !MP.fading) { if (MP.i + 1 < MP.list.length) mixPlay(MP.i + 1, MP.list, xfOf(t)); else mixStop() }
   mixProgress(a.currentTime - t.start)
 }
@@ -2676,6 +2687,8 @@ function mwPlMenu() {
   const m = $('mw-pl-menu')
   m.innerHTML = `<p class="om-title">Add “${esc(t.title.split(' - ').pop().slice(0, 40))}” to</p>` +
     MIX.saved.map((p, n) => `<button type="button" role="menuitem" data-addpl="${n}">${esc(p.name)} <span class="cm">· ${p.tracks.length}</span></button>`).join('') +
+    `<button type="button" role="menuitem" data-likethis="1">More like this → new playlist</button>` +
+    `<button type="button" role="menuitem" data-spotify="1">Add on Spotify…</button>` +
     `<form class="pl-new" id="pl-new"><input class="ms-input" id="pl-new-name" type="text" maxlength="60" placeholder="New playlist name" aria-label="New playlist name"><button class="ch-ok" type="submit">Create</button></form>`
   m.hidden = false
   const r = $('mw-addpl').getBoundingClientRect()
@@ -2684,6 +2697,9 @@ function mwPlMenu() {
 }
 $('mw-addpl').addEventListener('click', () => { if ($('mw-pl-menu').hidden) mwPlMenu(); else $('mw-pl-menu').hidden = true })
 $('mw-pl-menu').addEventListener('click', (e) => {
+  const cur = (MP.list.length ? MP.list : MIX.tracks)[MP.playing ? MP.i : 0]
+  if (e.target.closest('[data-likethis]')) { $('mw-pl-menu').hidden = true; if (cur) likeThis(cur); return }
+  if (e.target.closest('[data-spotify]')) { $('mw-pl-menu').hidden = true; if (cur) openSpotify(cur); return }
   const b = e.target.closest('[data-addpl]'); if (!b) return
   const t = (MP.list.length ? MP.list : MIX.tracks)[MP.i]; const p = MIX.saved[Number(b.dataset.addpl)]
   if (!t || !p) return
@@ -3064,6 +3080,7 @@ $('mw-cruise').addEventListener('click', () => setMode('cruise'))
 // Worked out from the track itself: its genre (title, label words and the show,
 // then its tempo), its energy and tempo from the beat map, its mood words, which
 // version it is, and its record label.
+const KEYTAG = new Map()
 const SHOW_GENRE = { asot: 'trance', fsoe: 'trance', vonyc: 'trance', 'pure-trance': 'trance', gdjb: 'trance', abgt: 'progressive', resonation: 'progressive' }
 const MOODS = [
   ['Uplifting', /uplifting|euphori|anthem|sunrise|higher|rise\b|heaven|soar/i],
@@ -3095,6 +3112,9 @@ function trackTags(t) {
   if (v) out.push({ k: 'version', label: v })
   if (t.label) out.push({ k: 'label', label: t.label.trim() })
   if (t.sub) out.push({ k: t.sub, label: MODE_NAMES[t.sub] })
+  if (t.bridge) out.push({ k: 'bridge', label: 'Bridge' })
+  const ki = PRO.info.get(t.id); if (ki && ki.then) ki.then((v) => { if (v?.key) KEYTAG.set(t.id, v.key.camelot) })
+  if (KEYTAG.has(t.id)) out.push({ k: 'key', label: KEYTAG.get(t.id) })
   return out
 }
 function tagChips(t) {
@@ -3254,4 +3274,402 @@ function lockScreenPos(inTrack) {
     const step = { ArrowRight: 15, ArrowUp: 15, ArrowLeft: -15, ArrowDown: -15, PageUp: 60, PageDown: -60 }[e.key]
     if (step) { e.preventDefault(); seekBy(step) } else if (e.key === 'Home') { e.preventDefault(); seekInTrack(0) }
   })
+}
+
+// ---------- Pro mixing: every blend in tempo, on the beat, on the phrase, in key ----------
+// For each track the player measures, from its beat map, the exact tempo and
+// where the beats fall near its start and near its end (a Fourier fit over a
+// minute of kicks: tempo to a few hundredths of a BPM, beats to a few ms). It
+// reads its key from the saved harmony profiles. Then for every hand-over:
+//  - the next track is time-stretched to the current tempo (pitch kept, ±8% max)
+//    and kept locked to the beat while both play;
+//  - the blend starts on a 16-beat phrase of the outgoing track, lasts 16, 32 or
+//    64 beats (Power, normal/Cruise, Chill), and the next track comes in on a
+//    phrase of its own, past the radio DJ's own blend;
+//  - tracks whose tempo or key won't blend get a bridge track from the library
+//    between them; on iPhone (fixed volume) the hand-over is a beat-locked cut.
+const PRO = { info: new Map(), chroma: new Map(), plan: null, planFor: '', glide: 0, sync: 0, full: new WeakSet() }
+const PREROLL = 2.5 // seconds the next deck runs silently to lock onto the beat
+const MAX_STRETCH = 0.08
+
+function fitGrid(k, fps, a, z, lo = 110, hi = 150, step = 0.1) {
+  a = Math.max(0, Math.floor(a)); z = Math.min(k.length, Math.floor(z))
+  if (z - a < fps * 12) return null
+  let m = 0; for (let i = a; i < z; i++) m += k[i]; m /= z - a
+  // one Fourier bin at the beat frequency, by rotating a phasor (no trig per sample)
+  const S = (bpm) => {
+    const w = (2 * Math.PI * bpm) / 60 / fps, c = Math.cos(w), sn = Math.sin(w)
+    let re = 0, im = 0, cr = 1, ci = 0
+    for (let i = a; i < z; i++) { const v = k[i] - m; re += v * cr; im -= v * ci; const t = cr * c - ci * sn; ci = cr * sn + ci * c; cr = t }
+    return [re, im]
+  }
+  let best = 0, bb = 0
+  for (let b = lo; b <= hi; b += step) { const [r, i] = S(b); const v = r * r + i * i; if (v > best) { best = v; bb = b } }
+  for (let b = bb - step; b <= bb + step; b += 0.004) { const [r, i] = S(b); const v = r * r + i * i; if (v > best) { best = v; bb = b } }
+  const [re, im] = S(bb), P = 60 / bb
+  let t0 = (-Math.atan2(im, re) / (2 * Math.PI)) * P; t0 = ((t0 % P) + P) % P
+  return { bpm: bb, P, beat: a / fps + t0, strength: Math.sqrt(best) / (z - a) }
+}
+const wrapP = (d, P) => { d %= P; if (d > P / 2) d -= P; if (d < -P / 2) d += P; return d }
+// the grid around a moment, trusted only if both halves of the window agree
+function gridAround(bytes, at, span = 64, hint = 0) {
+  const k = PRO.kick || (PRO.kick = new WeakMap())
+  let kk = k.get(bytes); if (!kk) { kk = Float32Array.from(bytes, (v) => v >> 4); k.set(bytes, kk) }
+  const fps = VIZ_FPS, a = (at - span / 2) * fps, z = (at + span / 2) * fps, mid = at * fps
+  const g = hint ? fitGrid(kk, fps, a, z, hint - 3, hint + 3) : fitGrid(kk, fps, a, z); if (!g) return null
+  const g1 = fitGrid(kk, fps, a, mid, g.bpm - 0.6, g.bpm + 0.6, 0.05), g2 = fitGrid(kk, fps, mid, z, g.bpm - 0.6, g.bpm + 0.6, 0.05)
+  g.ok = !!(g1 && g2 && Math.abs(g1.bpm - g2.bpm) < 0.6 && Math.abs(wrapP(g1.beat - g2.beat, g.P)) < 0.035)
+  return g
+}
+const beatNear = (g, t) => g.beat + Math.round((t - g.beat) / g.P) * g.P
+// beat style: where in the beat the kicks and the hats/claps land (8 slots per
+// beat) and how hard each hits, over the minute next to the hand-over
+function grooveOf(bytes, g, a, z) {
+  if (!g) return null
+  const kb = new Float64Array(8), hb = new Float64Array(8); let ks = 0, hs = 0, n = 0
+  for (let i = Math.max(0, Math.floor(a * VIZ_FPS)); i < Math.min(bytes.length, z * VIZ_FPS); i++) {
+    const ph = ((((i / VIZ_FPS - g.beat) / g.P) % 1) + 1) % 1, bin = Math.floor(ph * 8) % 8
+    const k = bytes[i] >> 4, h = bytes[i] & 15; kb[bin] += k; hb[bin] += h; ks += k; hs += h; n++
+  }
+  if (!n) return null
+  const norm = (v) => { const m = v.reduce((x, y) => x + y, 0) / 8 || 1; return [...v].map((x) => x / m) }
+  return { k: norm(kb), h: norm(hb), kl: ks / n, hl: hs / n }
+}
+const cosSim = (a, b) => { let n = 0, x = 0, y = 0; for (let i = 0; i < a.length; i++) { n += a[i] * b[i]; x += a[i] * a[i]; y += b[i] * b[i] } return n / Math.sqrt(x * y || 1) }
+function grooveSim(A, B) {
+  if (!A || !B) return 0
+  return 0.45 * cosSim(A.k, B.k) + 0.25 * cosSim(A.h, B.h) + 0.15 * (1 - Math.min(1, Math.abs(A.kl - B.kl) / 4)) + 0.15 * (1 - Math.min(1, Math.abs(A.hl - B.hl) / 4))
+}
+const GROOVE_MIN = 0.8 // below this the beat styles are further apart than three in four of the radio DJs' own hand-overs
+const TEMPO_MAX = 0.05 // at most 5% tempo change for a blend
+
+// key from 10 s harmony windows (Krumhansl–Kessler profiles) → Camelot
+const KK_MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88]
+const KK_MIN = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]
+async function chromaBytes(ep) {
+  if (!ep?.chroma) return null
+  if (PRO.chroma.has(ep.id)) return PRO.chroma.get(ep.id)
+  const p = fetch(`data/${ep.chroma}`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b ? new Uint8Array(b) : null)).catch(() => null)
+  PRO.chroma.set(ep.id, p); return p
+}
+function keyOf(bytes, a, z) {
+  const w0 = Math.max(0, Math.floor(a / 10)), w1 = Math.min(bytes.length / 12, Math.floor(z / 10))
+  if (w1 - w0 < 4) return null
+  const c = new Float64Array(12) // pitch classes from C
+  for (let w = w0; w < w1; w++) for (let p = 0; p < 12; p++) c[(p + 9) % 12] += bytes[w * 12 + p]
+  const corr = (prof, tonic) => { let sx = 0, sy = 0; for (let i = 0; i < 12; i++) { sx += c[i]; sy += prof[i] } const mx = sx / 12, my = sy / 12; let n = 0, dx = 0, dy = 0; for (let i = 0; i < 12; i++) { const x = c[(i + tonic) % 12] - mx, y = prof[i] - my; n += x * y; dx += x * x; dy += y * y } return n / Math.sqrt(dx * dy || 1) }
+  let best = -2, key = null
+  for (let t = 0; t < 12; t++) for (const minor of [false, true]) { const r = corr(minor ? KK_MIN : KK_MAJ, t); if (r > best) { best = r; key = { tonic: t, minor } } }
+  if (best < 0.45) return null
+  const major = key.minor ? (key.tonic + 3) % 12 : key.tonic
+  const num = (((major * 7) % 12) + 7) % 12 + 1
+  return { camelot: `${num}${key.minor ? 'A' : 'B'}`, num, minor: key.minor, conf: best }
+}
+function keyClash(a, b) {
+  if (!a || !b) return 0 // unknown: don't block
+  if (a.num === b.num) return 0
+  const d = Math.min((a.num - b.num + 12) % 12, (b.num - a.num + 12) % 12)
+  if (d === 1 && a.minor === b.minor) return 0.5
+  if (d === 2 && a.minor === b.minor) return 1.5 // "energy boost" moves, usable
+  return 3
+}
+
+async function mixInfo(t) {
+  if (PRO.info.has(t.id)) return PRO.info.get(t.id)
+  const p = (async () => {
+    if (t.ext || t.moment) return null
+    const ep = episodes.find((e) => e.id === t.ep)
+    const bytes = await beatBytes(ep); if (!bytes) return null
+    const len = t.end - t.start
+    const hint = (await features(t))?.bpm || 0
+    // try a few spots near each end until the beat is steady enough to lock onto
+    const firstOk = (spots) => { let g0 = null; for (const at of spots) { const g = gridAround(bytes, at, 48, hint); if (g?.ok) return g; g0 = g0 || g } return g0 }
+    const gIn = firstOk([40, 56, 28, 72].filter((d) => d < len * 0.45).map((d) => t.start + d))
+    const gOut = firstOk([40, 56, 28, 72].filter((d) => d < len * 0.45).map((d) => t.end - d))
+    const grIn = grooveOf(bytes, gIn, t.start + 12, Math.min(t.end, t.start + 68))
+    const grOut = grooveOf(bytes, gOut, Math.max(t.start, t.end - 68), t.end - 12)
+    const cb = await chromaBytes(ep)
+    const key = cb ? keyOf(cb, t.start + 20, t.end - 20) : null
+    return { gIn, gOut, key, grIn, grOut }
+  })()
+  PRO.info.set(t.id, p); return p
+}
+function tempoGap(ia, ib) { const a = ia?.gOut?.bpm, b = ib?.gIn?.bpm; return a && b ? Math.abs(a / b - 1) : 1 }
+// Strict: a pair only blends if the beats can be locked on both sides, the
+// tempo is within 5%, the keys sit together on the Camelot wheel (same, one
+// step, or relative major/minor) and the beat styles match. Lower is better;
+// Infinity means "don't mix these".
+function mixableScore(ia, ib) {
+  if (!ia || !ib || !ia.gOut?.ok || !ib.gIn?.ok) return Infinity
+  const gap = tempoGap(ia, ib)
+  if (gap > TEMPO_MAX) return Infinity
+  const clash = keyClash(ia.key, ib.key)
+  if (clash > 0.5) return Infinity
+  const g = grooveSim(ia.grOut, ib.grIn)
+  if (g < GROOVE_MIN) return Infinity
+  return gap * 20 + clash + (1 - g) * 5
+}
+
+// put bridge tracks wherever two neighbours can't be blended cleanly
+async function ensureMixable(list, from = 0, to = Infinity) {
+  if (!list || list.length < 2) return { added: 0, moved: 0, swapped: 0 }
+  const res = { added: 0, moved: 0, swapped: 0 }
+  for (let i = Math.max(0, from); i < Math.min(list.length - 1, to) && res.added + res.swapped < 8; i++) {
+    const A = list[i], B = list[i + 1]
+    if (A.ext || B.ext) continue // your own searched tracks play as you chose them
+    const [ia, ib] = await Promise.all([mixInfo(A), mixInfo(B)])
+    if (mixableScore(ia, ib) !== Infinity) continue
+    // 1. a later track in this mix that fits: play it next instead
+    let pick = -1, ps = Infinity
+    for (let j = i + 2; j < list.length; j++) { if (list[j].ext) continue; const sc = mixableScore(ia, await mixInfo(list[j])); if (sc < ps) { ps = sc; pick = j } }
+    if (pick > 0) { const [m] = list.splice(pick, 1); list.splice(i + 1, 0, m); res.moved++; continue }
+    const taken = new Set(list.map(songKey))
+    // 2. a bridge from the whole library that fits both
+    const C = await libraryFit(ia, ib, taken, A, B)
+    if (C) { list.splice(i + 1, 0, { ...C, bridge: true }); res.added++; continue }
+    // 3. no clean way in: play a library track that fits now, and move this one to the end
+    const R = await libraryFit(ia, null, taken, A, null)
+    if (R) { const [m] = list.splice(i + 1, 1); list.splice(i + 1, 0, { ...R, bridge: true }); if ((m.deferred || 0) < 2) list.push({ ...m, deferred: (m.deferred || 0) + 1 }); res.swapped++; continue }
+  }
+  return res
+}
+// best track from every episode with a beat map that blends out of ia (and into ib)
+async function libraryFit(ia, ib, taken, A, B) {
+  if (!ia?.gOut?.ok) return null
+  const target = ib?.gIn?.ok ? (ia.gOut.bpm + ib.gIn.bpm) / 2 : ia.gOut.bpm
+  const pool = allTracks().filter((t) => epOf(t)?.beats && !t.moment && !isBlocked(t) && !taken.has(songKey(t)) && t.title.length > 6 && !/^(?:track|id)\s*\d*$/i.test(t.title.trim()))
+  await Promise.all(pool.map(features))
+  const near = pool.map((t) => [Math.abs((MIX.feats.get(t.id)?.bpm || 0) - target) + (hashNum(t.id + taken.size) % 100) / 400, t]).filter((x) => x[0] < 5).sort((x, y) => x[0] - y[0]).slice(0, 24).map((x) => x[1])
+  let best = null, bestS = Infinity
+  for (const C of near) {
+    await new Promise((r) => setTimeout(r, 0)) // keep the page responsive
+    const ic = await mixInfo(C)
+    const s1 = mixableScore(ia, ic), s2 = ib ? mixableScore(ic, ib) : 0
+    if (s1 === Infinity || s2 === Infinity) continue
+    const s = s1 + s2 - genreScore(C) * 0.3 - (A && C.show === A.show ? 0.2 : 0)
+    if (s < bestS) { bestS = s; best = C }
+    if (bestS < 0.8) break // a very clean fit: good enough
+  }
+  return best
+}
+function blendBeats(t) {
+  const xf = xfOf(t)
+  if (xf === 0) return 0
+  return xf <= 4 ? 16 : xf >= 12 ? 64 : 32
+}
+async function planTransition(A, B) {
+  const [ia, ib] = await Promise.all([mixInfo(A), mixInfo(B)])
+  if (!ia?.gOut?.ok || !ib?.gIn?.ok) { PRO.why = `beat grid not trusted (${ia?.gOut?.ok ? 'in' : 'out'})`; return null }
+  const gA = ia.gOut, gB = ib.gIn
+  const beats = blendBeats(A)
+  const gap = tempoGap(ia, ib)
+  const cut = !MP.canFade || beats === 0 || gap > MAX_STRETCH
+  // outgoing: end its blend 8 beats before the radio DJ's next hand-over, on a phrase
+  const endA = beatNear(gA, A.end) - 8 * gA.P
+  const len = cut ? 0 : beats * gA.P
+  let outStart = endA - len
+  outStart = beatNear(gA, A.end) - Math.ceil((beatNear(gA, A.end) - outStart) / (16 * gA.P)) * 16 * gA.P
+  if (outStart - A.start < 30) { PRO.why = 'outgoing track too short'; return null }
+  // incoming: in on a phrase 16 beats past where the radio DJ finished bringing it in
+  const inPoint = beatNear(gB, B.start) + 16 * gB.P
+  if (inPoint + len * (gA.P ? gB.P / gA.P : 1) + 20 > B.end) { PRO.why = 'incoming track too short'; return null }
+  return { outStart, len, inPoint, bpmA: gA.bpm, bpmB: gB.bpm, cut, beats: cut ? 0 : beats, keyA: ia.key?.camelot, keyB: ib.key?.camelot, gap }
+}
+function loadDeckAt(a, t, pos) {
+  const ep = epOf(t); if (!ep) return false
+  a.dataset.track = t.id
+  if (a.dataset.src !== ep.audio) { a.src = ep.audio; a.dataset.src = ep.audio }
+  const seek = () => { try { a.currentTime = Math.max(0, pos) } catch { /* not seekable yet */ } }
+  if (a.readyState >= 1) seek(); else a.addEventListener('loadedmetadata', seek, { once: true })
+  return true
+}
+function proPrepare(A, B) {
+  const key = `${A.id}>${B.id}`
+  if (PRO.planFor === key) return
+  PRO.planFor = key; PRO.plan = null
+  const list = MP.list, i = MP.i
+  if (PRO.busy) { PRO.planFor = ''; return } // one check at a time; try again on the next tick
+  PRO.busy = true
+  const full = !PRO.full.has(list); if (full) PRO.full.add(list)
+  ensureMixable(list, i, full ? Infinity : i + 1).finally(() => { PRO.busy = false }).then((r) => {
+    if (PRO.planFor !== key) return null
+    const n = r.added + r.moved + r.swapped
+    if (n) {
+      toast(full ? `Mix checked: ${r.moved ? `${r.moved} reordered, ` : ''}${r.added + r.swapped} track${r.added + r.swapped === 1 ? '' : 's'} added from the library so every blend fits` : `Next blend didn’t fit — ${r.moved ? 'reordered' : `added ${list[i + 1].title.replace(/\s*\[[^\]]*\]\s*$/, '')}`}`)
+      if (MW.open) renderMW(); renderMix(); if (list === MIX.tracks) saveMix()
+      B = list[i + 1]; PRO.planFor = `${A.id}>${B.id}`
+    }
+    return planTransition(A, B)
+  }).then((p) => {
+    const key2 = `${A.id}>${B.id}`
+    if (PRO.planFor !== key2) return
+    PRO.plan = p ? { ...p, key: key2 } : { failed: true, key: key2 }
+    window.__proPlan = { ...PRO.plan, why: PRO.why, aStart: A.start, aEnd: A.end, from: A.title, to: B.title }
+    if (p) { const other = MP.decks[1 - MP.d]; if (other.paused) loadDeckAt(other, B, p.inPoint - PREROLL * (p.bpmA / p.bpmB)) }
+  }).catch(() => { PRO.plan = { failed: true, key: PRO.planFor } })
+}
+function setStretch(el, rate) {
+  el.preservesPitch = true; el.webkitPreservesPitch = true; el.mozPreservesPitch = true
+  try { el.playbackRate = rate } catch { /* unsupported rate */ }
+}
+function proTransition(pl) {
+  const A = MP.decks[MP.d], B = MP.decks[1 - MP.d]
+  const iA = MP.i, list = MP.list, next = list[iA + 1]
+  clearInterval(PRO.glide)
+  MP.fading = true
+  const rA = A.playbackRate || 1
+  const rate = Math.max(1 - MAX_STRETCH, Math.min(1 + MAX_STRETCH, (pl.bpmA * rA) / pl.bpmB))
+  const expected = () => pl.inPoint + ((A.currentTime - pl.outStart) / rA) * rate
+  if (B.dataset.track !== next.id) loadDeckAt(B, next, expected())
+  setStretch(B, rate)
+  B.muted = true; setBase(B, 0)
+  try { if (Math.abs(B.currentTime - expected()) > 0.3) B.currentTime = expected() } catch { /* not ready */ }
+  B.play().catch(() => {})
+  let ema = 0, n = 0, swapped = false, errs = []
+  const stats = { rate, errs }
+  window.__mixdbg = { ...pl, rate, stats }
+  clearInterval(PRO.sync)
+  PRO.sync = setInterval(() => {
+    if (!MP.playing || MP.list !== list) { clearInterval(PRO.sync); MP.fading = false; B.muted = false; return }
+    if (MP.paused) return
+    const tA = A.currentTime
+    // keep the incoming deck locked to the outgoing one's beat
+    const e = B.currentTime - expected()
+    ema = n++ ? ema * 0.7 + e * 0.3 : e
+    if (Math.abs(e) > 0.12 && !B.seeking) { try { B.currentTime = expected() + 0.02 } catch { /* */ } ema = 0; n = 0 }
+    else setStretch(B, rate * (1 - Math.max(-0.03, Math.min(0.03, ema * 0.8))))
+    if (tA >= pl.outStart) errs.push(e)
+    const x = pl.len ? (tA - pl.outStart) / pl.len : (tA >= pl.outStart ? 1 : -1)
+    if (x < 0) return
+    B.muted = false
+    if (pl.cut) { setBase(B, 1); A.pause() } else {
+      setBase(B, Math.sin(Math.min(1, x / 0.55) * Math.PI / 2))
+      setBase(A, Math.cos(Math.max(0, Math.min(1, (x - 0.45) / 0.55)) * Math.PI / 2))
+    }
+    if (!swapped && (pl.cut || x >= 0.5)) {
+      // the new track takes over the display halfway through the blend
+      swapped = true
+      MP.lastFade = pl.cut ? 0.4 : (pl.len * (1 - x)) / rA
+      MP.d = 1 - MP.d; MP.i = iA + 1; MP.curId = next.id
+      mediaSessionFor(next); renderMixBar(); renderMix()
+    }
+    if (x >= 1) {
+      clearInterval(PRO.sync)
+      A.pause(); setBase(A, 1); setStretch(A, 1)
+      MP.fading = false
+      stats.done = true
+      // ease back to the track's own tempo over the next half minute
+      PRO.glide = setInterval(() => { const r = B.playbackRate; if (Math.abs(r - 1) < 0.002 || MP.fading) { if (!MP.fading) setStretch(B, 1); clearInterval(PRO.glide); return } setStretch(B, r + (1 - r) * 0.04) }, 250)
+    }
+  }, 30)
+}
+// When nothing in the library blends cleanly: don't mix. The track fades out on
+// its own, a line from Audrey Hepburn or the French New Wave fills the pause in
+// the 60s title-card style, then the next track comes up from silence.
+const QUOTES = [
+  ['Rome! By all means, Rome.', 'Princess Ann (Audrey Hepburn) · Roman Holiday, 1953'],
+  ['New York Herald Tribune!', 'Patricia (Jean Seberg) · À bout de souffle, 1960'],
+  ['Le cinéma, c’est la vérité vingt-quatre fois par seconde.', 'Le Petit Soldat · Jean-Luc Godard, 1960'],
+  ['Qu’est-ce que je peux faire ? J’sais pas quoi faire !', 'Marianne (Anna Karina) · Pierrot le Fou, 1965'],
+  ['The film of tomorrow will be an act of love.', 'François Truffaut, 1957'],
+  ['All you need for a movie is a girl and a gun.', 'Jean-Luc Godard'],
+  ['Paris nous appartient.', 'Jacques Rivette, 1961'],
+]
+function quoteCard(n) {
+  const [q, who] = QUOTES[n % QUOTES.length]
+  const cols = ['#e2382c', '#f3ece0', '#2f5bd3']
+  $('mw-card').innerHTML = `<span class="quote"><b>${q.split(/\s+/).map((w, i) => `<i style="color:${cols[i % 3]}">${esc(w)}</i>`).join(' ')}</b><small>${esc(who)}</small></span>`
+  $('mw-card').classList.add('show')
+  if (!MW.open) toast(`“${q}” — ${who}`)
+}
+function endThenNext(a, i, list) {
+  MP.fading = true
+  const t0 = performance.now(), secs = MP.canFade ? 3 : 0
+  const iv = setInterval(() => {
+    const x = secs ? Math.min(1, (performance.now() - t0) / (secs * 1000)) : 1
+    setBase(a, Math.cos(x * Math.PI / 2))
+    if (x < 1) return
+    clearInterval(iv); a.pause(); setBase(a, 1)
+    if (MP.list !== list || MP.i !== i) { MP.fading = false; return }
+    PRO.quote = (PRO.quote ?? hashNum(list[i].id)) + 1
+    quoteCard(PRO.quote)
+    setTimeout(() => {
+      $('mw-card').classList.remove('show')
+      MP.fading = false
+      if (MP.list !== list || MP.i !== i) return
+      if (i + 1 >= list.length) { mixStop(); return }
+      mixPlay(i + 1, list, 0)
+      const b = MP.decks[MP.d]
+      if (MP.canFade) { setBase(b, 0); const s0 = performance.now(); const up = setInterval(() => { const y = Math.min(1, (performance.now() - s0) / 2500); setBase(b, Math.sin(y * Math.PI / 2)); if (y >= 1) clearInterval(up) }, 40) }
+    }, 4800)
+  }, 40)
+}
+
+// ---------- More like this: tracks in the same style, straight into your playlists ----------
+// Style = tempo, key, beat style (where kicks and hats land), energy and genre,
+// matched across every episode with a beat map. The matches go into Mix Me Up
+// and into a new saved playlist named after the track.
+const cleanTitle = (t) => t.title.replace(/\s*\[[^\]]*\]\s*$/, '').trim()
+async function styleMatches(seed, n = 10) {
+  const is = await mixInfo(seed), fseed = await features(seed)
+  const g0 = is?.gIn || is?.gOut, sbpm = g0?.ok ? g0.bpm : fseed?.bpm
+  const genre = trackTags(seed).find((x) => x.k === 'genre')?.label
+  const arts = new Set(seed.artists.map((a) => a.toLowerCase()))
+  const pool = allTracks().filter((t) => t.id !== seed.id && songKey(t) !== songKey(seed) && epOf(t)?.beats && !t.moment && !isBlocked(t) && t.title.length > 6 && !/^(?:track|id)\s*\d*$/i.test(t.title.trim()))
+  await Promise.all(pool.map(features))
+  const cheap = (t) => {
+    const f = MIX.feats.get(t.id); if (!f || !sbpm) return Infinity
+    let c = Math.abs((f.bpm || 0) - sbpm) / 3 + Math.abs(f.energy - (fseed?.energy ?? f.energy)) * 25
+    if (genre && trackTags(t).find((x) => x.k === 'genre')?.label === genre) c -= 1
+    if (t.artists.some((a) => arts.has(a.toLowerCase()))) c -= 1.2
+    if (t.label && seed.label && t.label.toLowerCase() === seed.label.toLowerCase()) c -= 0.6
+    return c
+  }
+  const short = pool.map((t) => [cheap(t), t]).filter((x) => x[0] < 3).sort((a, b) => a[0] - b[0]).slice(0, 40)
+  const scored = []
+  for (const [c, t] of short) {
+    await new Promise((r) => setTimeout(r, 0))
+    const it = await mixInfo(t)
+    const gt = it?.gIn || it?.gOut
+    let sc = c
+    if (gt?.ok && g0?.ok) sc += Math.abs(gt.bpm / g0.bpm - 1) * 30
+    sc += keyClash(is?.key, it?.key) * 0.8
+    if (is?.grIn && it?.grIn) sc += (1 - grooveSim(is.grIn, it.grIn)) * 6
+    scored.push([sc, t])
+  }
+  scored.sort((a, b) => a[0] - b[0])
+  const out = [], seen = new Set([songKey(seed)]), per = new Map()
+  for (const [, t] of scored) { const k = songKey(t), c = per.get(t.ep) || 0; if (seen.has(k) || c >= 2) continue; seen.add(k); per.set(t.ep, c + 1); out.push(t); if (out.length >= n) break }
+  return out
+}
+async function likeThis(seed) {
+  toast(`Finding tracks in the style of ${cleanTitle(seed)}…`)
+  const found = await styleMatches(seed)
+  if (!found.length) { toast('No close matches in the library yet — try again after the next update.'); return }
+  let added = 0
+  for (const t of found) if (!MIX.tracks.some((x) => x.id === t.id || songKey(x) === songKey(t))) { MIX.tracks.push(t); added++ }
+  const name = `Like ${cleanTitle(seed).split(' - ').pop().replace(/\s*\([^)]*\)?\s*$/, '').trim().slice(0, 44)}`
+  const pl = MIX.saved.find((m) => m.name === name)
+  const tracks = [seed, ...found].map((t) => ({ ...t }))
+  if (pl) pl.tracks = tracks; else MIX.saved.unshift({ id: Date.now(), name, artists: seed.artists.slice(0, 3), genres: MIX.genres.slice(), tracks })
+  saveMix(); renderMix()
+  if (MW.open) renderMW()
+  toast(`${added} tracks like it added to Mix Me Up, and saved as the playlist “${name}”`)
+}
+function likeFromUrl() {
+  const q = new URLSearchParams(location.search).get('like'); if (!q) return
+  const norm = (x) => x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
+  const nq = norm(q), seed = allTracks().find((t) => norm(t.title).includes(nq))
+  if (!seed) { toast(`Couldn’t find “${q}” in the library`); return }
+  history.replaceState(null, '', location.pathname)
+  likeThis(seed)
+}
+
+// ---------- Add on Spotify ----------
+// Opens the track in Spotify (the app on a phone), searched by artist and
+// title, where Add to playlist is one tap. Mashups and radio edits may not
+// exist on Spotify; the search then shows the nearest versions.
+function openSpotify(t) {
+  const q = cleanTitle(t).replace(/\s*\((?:[^)]*\b(?:mashup|bootleg|edit|intro)\b[^)]*)\)/i, '').replace(/\s+-\s+/, ' ')
+  window.open(`https://open.spotify.com/search/${encodeURIComponent(q)}`, '_blank', 'noopener')
 }

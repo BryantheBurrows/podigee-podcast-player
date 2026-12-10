@@ -741,3 +741,10 @@ html.tv .mix-fab { right: 40px; bottom: 40px; }
 .sc-tip { position: absolute; bottom: 52px; transform: translateX(-50%); padding: 6px 12px; border-radius: 10px; background: var(--ink); color: #121517; font: 800 20px/1 var(--f-data); font-variant-numeric: tabular-nums; pointer-events: none; }
 .mw-progress { opacity: .7; }
 .mixwin.calm .mw-bottom { opacity: .55; }
+.tag.t-key { color: #9fe7ff; border-color: rgba(120, 210, 255, .45); background: rgba(90, 190, 255, .1); }
+.tag.t-bridge, .sub-tag.bridge { color: #c9ffd9; border-color: rgba(120, 240, 160, .45); background: rgba(90, 220, 140, .12); }
+
+.mw-card .quote { display: grid; gap: 22px; max-width: 18ch; text-align: left; }
+.mw-card .quote b { font: 800 calc(clamp(26px, 5.4vw, 92px) * var(--d-scale))/1.05 var(--f-display); letter-spacing: -.01em; }
+.mw-card .quote i { font-style: normal; }
+.mw-card .quote small { font: 600 clamp(12px, 1.2vw, 17px)/1.4 var(--f-data); letter-spacing: .08em; text-transform: uppercase; color: rgba(247, 243, 234, .7); }

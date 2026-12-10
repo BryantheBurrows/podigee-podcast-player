@@ -30,6 +30,8 @@ if (await exists(episodes)) {
   await fs.copyFile(episodes, path.join(site, 'data', 'episodes.json'))
   const beats = path.join(root, 'radio', 'data', 'beats')
   if (await exists(beats)) await fs.cp(beats, path.join(site, 'data', 'beats'), { recursive: true })
+  const chroma = path.join(root, 'radio', 'data', 'chroma')
+  if (await exists(chroma)) await fs.cp(chroma, path.join(site, 'data', 'chroma'), { recursive: true })
 } else {
   console.warn('radio/data/episodes.json not found yet. Run `npm run feeds` to fetch episodes.')
 }

@@ -11,18 +11,24 @@
 // In the same listen it finds where each track starts (scripts/track-cues.mjs)
 // for shows that don't publish track times, writes radio/data/cues/<id>.json and
 // adds `cues` (start seconds) and `cueMethod` to the episode.
+//
+// It also saves the harmony of every 10 seconds (radio/data/chroma/<id>.bin:
+// 12 bytes per 10 s, one per pitch class starting at A) so the player can work
+// out each track's musical key and only blend tracks whose keys go together.
 
 import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createFeatureExtractor, detectCues } from './track-cues.mjs'
+import { FEATURE_HOP_SEC, createFeatureExtractor, detectCues } from './track-cues.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const dataDir = path.join(root, 'radio', 'data')
 const beatsDir = path.join(dataDir, 'beats')
 const cuesDir = path.join(dataDir, 'cues')
+const chromaDir = path.join(dataDir, 'chroma')
+const CHROMA_SEC = 10
 
 const RATE = 8000 // decode rate (Hz); plenty for kick and hat energy
 const FPS = 20 // frames per second in the beat map
@@ -103,13 +109,27 @@ function quantize(values) {
   return out
 }
 
+// Sum the half-second pitch-class profiles into 10 s windows, scaled 0..255.
+function chromaWindows(frames) {
+  const per = Math.round(CHROMA_SEC / FEATURE_HOP_SEC), n = Math.floor(frames.length / per)
+  const out = new Uint8Array(n * 12)
+  for (let w = 0; w < n; w++) {
+    const acc = new Float64Array(12)
+    for (let f = w * per; f < (w + 1) * per; f++) for (let c = 0; c < 12; c++) acc[c] += frames[f].chroma[c]
+    const max = Math.max(...acc) || 1
+    for (let c = 0; c < 12; c++) out[w * 12 + c] = Math.round((acc[c] / max) * 255)
+  }
+  return out
+}
+
 async function main() {
   const file = path.join(dataDir, 'episodes.json')
   const data = JSON.parse(await fs.readFile(file, 'utf8'))
   await fs.mkdir(beatsDir, { recursive: true })
   await fs.mkdir(cuesDir, { recursive: true })
+  await fs.mkdir(chromaDir, { recursive: true })
   const started = Date.now()
-  const keep = new Set(), keepCues = new Set()
+  const keep = new Set(), keepCues = new Set(), keepChroma = new Set()
   const todo = []
   for (const show of data.shows) {
     for (const [i, ep] of (show.episodes || []).entries()) {
@@ -123,7 +143,9 @@ async function main() {
         try { const c = JSON.parse(await fs.readFile(path.join(cuesDir, cueName), 'utf8')); ep.cues = c.cues; ep.cueMethod = c.method; keepCues.add(cueName); hasCues = true } catch { /* redo it */ }
       }
       if (!hasCues) { delete ep.cues; delete ep.cueMethod }
-      if ((!hasBeats || (needsCues && !hasCues)) && i < PER_SHOW) todo.push({ ep, name, cueName, show, info, needsCues })
+      const hasChroma = await exists(path.join(chromaDir, name))
+      if (hasChroma) { ep.chroma = `chroma/${name}`; keepChroma.add(name) } else delete ep.chroma
+      if ((!hasBeats || !hasChroma || (needsCues && !hasCues)) && i < PER_SHOW) todo.push({ ep, name, cueName, show, info, needsCues })
     }
   }
   // Newest first, so a new episode is mapped before older back catalogue.
@@ -150,6 +172,9 @@ async function main() {
       await fs.writeFile(path.join(beatsDir, name), out)
       ep.beats = `beats/${name}`
       keep.add(name)
+      await fs.writeFile(path.join(chromaDir, name), chromaWindows(frames))
+      ep.chroma = `chroma/${name}`
+      keepChroma.add(name)
       await fs.writeFile(file, JSON.stringify(data, null, 1) + '\n') // save as we go
       console.log(`♪ ${show.name}: ${ep.title} — ${Math.round(b.length / FPS / 60)} min mapped${cueNote} in ${Math.round((Date.now() - t0) / 1000)} s`)
     } catch (error) {
@@ -160,6 +185,7 @@ async function main() {
   // Forget maps of episodes that have left the feeds.
   for (const f of await fs.readdir(beatsDir)) if (f.endsWith('.bin') && !keep.has(f)) await fs.rm(path.join(beatsDir, f))
   for (const f of await fs.readdir(cuesDir)) if (f.endsWith('.json') && !keepCues.has(f)) await fs.rm(path.join(cuesDir, f))
+  for (const f of await fs.readdir(chromaDir)) if (f.endsWith('.bin') && !keepChroma.has(f)) await fs.rm(path.join(chromaDir, f))
   await fs.writeFile(file, JSON.stringify(data, null, 1) + '\n')
   console.log(`${keep.size} episode(s) have beat maps; ${keepCues.size} have detected track starts.`)
 }
