@@ -1499,13 +1499,14 @@ function renderMix() {
     const f = MIX.feats.get(t.id)
     return `<li class="mix-item${MP.playing && MP.list === MIX.tracks && MP.i === n ? ' on' : ''}">
       <span class="mi-n">${n + 1}</span>
-      <span class="mi-main"><span class="ct">${t.approx ? '≈ ' : ''}${esc(t.title)}</span><span class="cm">${t.ext ? `Your track · ${esc(t.ext.genre || 'preview')} · beat ${esc(t.bed?.mode || 'subtle')}` : `${esc(s?.name || '')} · ${esc(fmtTime(t.start))}`}${t.ext ? ' · 0:30 preview' : `–${esc(fmtTime(t.end))}`} ${bpmTag(f)}</span></span>
+      <span class="mi-main"><span class="ct">${t.approx ? '≈ ' : ''}${esc(t.title)}</span><span class="cm">${t.ext ? `Your track · ${esc(t.ext.genre || 'preview')} · beat ${esc(t.bed?.mode || 'subtle')}` : `${esc(s?.name || '')} · ${esc(fmtTime(t.start))}`}${t.ext ? ' · 0:30 preview' : `–${esc(fmtTime(t.end))}`} ${bpmTag(f)}</span>${tagChips(t)}</span>
       <button class="del" type="button" data-mixdel="${n}" aria-label="Remove ${esc(t.title)} from the mix">Remove</button>
     </li>`
   }).join('') || '<li class="mix-empty">Add tracks with the Mix me up button while you listen.</li>'
   const n = MIX.tracks.length
   const mins = Math.round(MIX.tracks.reduce((a, t) => a + Math.max(0, t.end - t.start - XF), 0) / 60)
-  $('mix-arc').textContent = n ? `${n} track${n === 1 ? '' : 's'} · about ${mins} min · ${MIX.manual ? 'your order' : 'warm-up → peak → cool-down'}` : ''
+  const top = mixTopTags(MIX.tracks)
+  $('mix-arc').textContent = n ? `${n} track${n === 1 ? '' : 's'} · about ${mins} min · ${MIX.manual ? 'your order' : 'warm-up → peak → cool-down'}${top.length ? ` · ${top.join(', ')}` : ''}` : ''
   for (const id of ['mix-play', 'mix-save', 'mix-share', 'mix-clear', 'mix-more', 'mix-create']) if ($(id)) $(id).disabled = !n
   if ($('dj-open')) $('dj-open').disabled = n < 2
   if ($('dj-dlg')?.open) renderDJ()
@@ -2267,7 +2268,7 @@ function renderDJ() {
     return `<li class="dj-item${on ? ' on' : ''}${live && n < MP.i ? ' played' : ''}" data-id="${esc(t.id)}">
       <button type="button" class="dj-handle" aria-label="Drag to move ${esc(t.title)}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></button>
       <span class="dj-n">${on ? '<span class="dj-eq" aria-label="playing"><i></i><i></i><i></i></span>' : n + 1}</span>
-      <span class="dj-main"><span class="ct">${t.approx ? '≈ ' : ''}${esc(t.title)}</span><span class="cm">${t.ext ? `Your track · ${esc(t.ext.genre || 'preview')}` : esc(showsById.get(t.show)?.name || '')} · ${esc(fmtTime(Math.max(0, t.end - t.start)))} ${bpmTag(f)}</span>${t.ext ? `<span class="dj-bed"><button type="button" data-bedmode="${esc(t.id)}">Beat: ${esc(t.bed?.mode || 'subtle')}</button><button type="button" data-tap="${esc(t.id)}">${t.bed?.bpm ? `${t.bed.bpm} BPM` : 'Tap tempo'}</button></span>` : ''}</span>
+      <span class="dj-main"><span class="ct">${t.approx ? '≈ ' : ''}${esc(t.title)}</span><span class="cm">${t.ext ? `Your track · ${esc(t.ext.genre || 'preview')}` : esc(showsById.get(t.show)?.name || '')} · ${esc(fmtTime(Math.max(0, t.end - t.start)))} ${bpmTag(f)}</span>${tagChips(t)}${t.ext ? `<span class="dj-bed"><button type="button" data-bedmode="${esc(t.id)}">Beat: ${esc(t.bed?.mode || 'subtle')}</button><button type="button" data-tap="${esc(t.id)}">${t.bed?.bpm ? `${t.bed.bpm} BPM` : 'Tap tempo'}</button></span>` : ''}</span>
       <span class="dj-move"><button type="button" data-up="${n}" aria-label="Move up" ${n === 0 ? 'disabled' : ''}>↑</button><button type="button" data-down="${n}" aria-label="Move down" ${n === list.length - 1 ? 'disabled' : ''}>↓</button></span>
       ${n < list.length - 1 ? `<button type="button" class="dj-blend" data-blend="${n}" aria-label="Transition into the next track: ${blendLabel(xfOf(t))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7c6 0 10 10 16 10M4 17c6 0 10-10 16-10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>${blendLabel(xfOf(t))}</button>` : '<span class="dj-end">End of mix</span>'}
     </li>`
@@ -2603,6 +2604,7 @@ function openMixWindow(given) {
   $('mixwin').hidden = false
   document.documentElement.style.overflow = 'hidden'
   renderMW(true)
+  Promise.all((MP.list.length ? MP.list : MIX.tracks).map(features)).then(() => { if (MW.open) renderMW() })
   artStart()
   mwWake()
   $('mw-toggle').focus({ preventScroll: true })
@@ -2630,7 +2632,7 @@ function renderMW(first) {
   const total = list.reduce((a, x) => a + segLen(x), 0)
   $('mw-total').textContent = fmtTime(total)
   $('mw-progress').innerHTML = list.map((x, n) => `<span class="mbs${n < i ? ' done' : n === i ? ' now' : ''}" style="flex-grow:${segLen(x).toFixed(1)}"><i></i></span>`).join('')
-  $('mw-list').innerHTML = list.map((x, n) => `<li><button type="button" class="${n === i ? 'on' : ''}" data-mwjump="${n}"><span class="tt">${n === i ? '<span class="dj-eq" aria-label="playing"><i></i><i></i><i></i></span>' : n + 1}</span><span><span class="ct">${x.approx ? '≈ ' : ''}${esc(x.title)}</span><span class="cm">${x.sub ? `<b class="sub-tag ${x.sub}">${x.sub === 'power' ? 'Power' : 'Chill'}</b> ` : ''}${esc(mwShowName(x))}</span></span></button></li>`).join('')
+  $('mw-list').innerHTML = list.map((x, n) => `<li><button type="button" class="${n === i ? 'on' : ''}" data-mwjump="${n}"><span class="tt">${n === i ? '<span class="dj-eq" aria-label="playing"><i></i><i></i><i></i></span>' : n + 1}</span><span><span class="ct">${x.approx ? '≈ ' : ''}${esc(x.title)}</span><span class="cm">${x.sub ? `<b class="sub-tag ${x.sub}">${x.sub === 'power' ? 'Power' : 'Chill'}</b> ` : ''}${esc(mwShowName(x))}</span>${tagChips(x)}</span></button></li>`).join('')
   if (t.id !== MW.curId) { const firstArt = !MW.curId || first; MW.curId = t.id; artMorphTo(t, firstArt ? 0 : (MP.lastFade || 1.6)); if (!firstArt && NV.on) nouvelle(t, MP.lastFade || 1.6) }
 }
 function mwProgress(inTrack) {
@@ -2718,7 +2720,7 @@ $('mwsave-dlg').addEventListener('close', async () => {
     files.push(new File([lines.join('\n') + '\n'], fileName('m3u'), { type: 'audio/x-mpegurl' }))
   }
   if ($('ws-text').checked) {
-    const txt = [`${name}`, `${mkCurrent.tracks.length} tracks · mixed on Afterglowing`, '', ...mkCurrent.tracks.map((t, i) => `${String(i + 1).padStart(2, '0')}. ${t.title}  (${mwShowName(t)})`), '', mixUrl(name, mkCurrent.artists, mkCurrent.tracks, mkCurrent.genres)].join('\n')
+    const txt = [`${name}`, `${mkCurrent.tracks.length} tracks · mixed on Afterglowing`, '', ...mkCurrent.tracks.map((t, i) => `${String(i + 1).padStart(2, '0')}. ${t.title}  (${mwShowName(t)})${trackTags(t).length ? `\n    #${trackTags(t).map((x) => x.label.replace(/\s+/g, '')).join(' #')}` : ''}`), '', mixUrl(name, mkCurrent.artists, mkCurrent.tracks, mkCurrent.genres)].join('\n')
     files.push(new File([txt + '\n'], fileName('txt'), { type: 'text/plain' }))
   }
   if (!files.length) return
@@ -2956,3 +2958,50 @@ async function setMode(kind) {
 }
 $('mw-power').addEventListener('click', () => setMode('power'))
 $('mw-chill').addEventListener('click', () => setMode('chill'))
+
+// ---------- Tags for every track in your mixes ----------
+// Worked out from the track itself: its genre (title, label words and the show,
+// then its tempo), its energy and tempo from the beat map, its mood words, which
+// version it is, and its record label.
+const SHOW_GENRE = { asot: 'trance', fsoe: 'trance', vonyc: 'trance', 'pure-trance': 'trance', gdjb: 'trance', abgt: 'progressive', resonation: 'progressive' }
+const MOODS = [
+  ['Uplifting', /uplifting|euphori|anthem|sunrise|higher|rise\b|heaven|soar/i],
+  ['Dark', /\bdark|night|shadow|black|void|abyss|underworld|midnight/i],
+  ['Emotional', /emotion|tears|heart|love|memor|forever|lost|alone|home\b|goodbye/i],
+  ['Dreamy', /dream|cloud|float|ocean|sky|stars?\b|horizon|aurora|lunar|moon/i],
+  ['Vocal', /\b(?:feat\.?|ft\.?|vocal|with)\b/i],
+]
+function trackTags(t) {
+  const out = []
+  const f = MIX.feats?.get(t.id)
+  const text = `${t.title} ${t.label || ''}`
+  // genre
+  if (t.ext?.genre) out.push({ k: 'genre', label: t.ext.genre })
+  else {
+    const order = ['uplifting', 'psytrance', 'melodic-techno', 'tech-house', 'deep-house', 'progressive', 'techno', 'trance', 'breaks']
+    let g = order.map((id) => GENRES.find((x) => x.id === id)).find((x) => x && x.kw.test(text))
+    if (!g && f?.bpm) g = GENRES.find((x) => x.id === (f.bpm < 118 ? 'chill' : f.bpm <= 127 ? 'progressive' : f.bpm <= 135 ? 'trance' : 'uplifting'))
+    if (!g) g = GENRES.find((x) => x.id === SHOW_GENRE[t.show])
+    if (g) out.push({ k: 'genre', label: g.name })
+  }
+  // energy (thresholds from the spread of beat maps across all the shows)
+  if (f) out.push({ k: 'energy', label: f.energy >= 0.19 ? 'Peak time' : f.energy >= 0.171 ? 'Driving' : f.energy >= 0.152 ? 'Groove' : 'Mellow' })
+  if (f?.bpm) out.push({ k: 'tempo', label: f.bpm >= 136 ? 'Fast' : f.bpm >= 128 ? 'Club tempo' : 'Laid back' })
+  // mood words, at most two
+  MOODS.filter(([, re]) => re.test(t.title)).slice(0, 2).forEach(([m]) => out.push({ k: 'mood', label: m }))
+  // version
+  const v = /intro edit/i.test(t.title) ? 'Intro edit' : /\bdub\b/i.test(t.title) ? 'Dub' : /extended/i.test(t.title) ? 'Extended' : /remix|rework|\brmx\b/i.test(t.title) ? 'Remix' : /\b(?:original|club) mix\b/i.test(t.title) ? 'Original mix' : ''
+  if (v) out.push({ k: 'version', label: v })
+  if (t.label) out.push({ k: 'label', label: t.label.trim() })
+  if (t.sub) out.push({ k: t.sub, label: t.sub === 'power' ? 'Power' : 'Chill' })
+  return out
+}
+function tagChips(t) {
+  const tags = trackTags(t).filter((x) => x.k !== 'power' && x.k !== 'chill')
+  return tags.length ? `<span class="tags">${tags.map((x) => `<span class="tag t-${x.k}">${esc(x.label)}</span>`).join('')}</span>` : ''
+}
+function mixTopTags(list, n = 3) {
+  const c = new Map()
+  for (const t of list) for (const x of trackTags(t)) if (x.k === 'genre' || x.k === 'mood' || x.k === 'energy') c.set(x.label, (c.get(x.label) || 0) + 1)
+  return [...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).filter(([, k]) => k > 1 || list.length < 3).map(([l]) => l)
+}
