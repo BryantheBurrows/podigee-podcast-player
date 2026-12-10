@@ -1527,7 +1527,7 @@ $('mix-list').addEventListener('click', (e) => {
 $('mix-clear').addEventListener('click', () => { if (MP.playing && MP.list === MIX.tracks) mixStop(); MIX.tracks = []; MIX.prompted = false; MIX.manual = false; saveMix(); renderMix() })
 $('mixes').addEventListener('click', (e) => {
   const l = e.target.closest('[data-mixload]'), sh = e.target.closest('[data-mixshare]'), rm = e.target.closest('[data-mixrm]')
-  if (l) { const m = MIX.saved[Number(l.dataset.mixload)]; MIX.tracks = m.tracks.slice(); MIX.pref = m.artists.slice(); saveMix(); renderMix(); mixPlay(0); toast(`Playing ${m.name}`) }
+  if (l) { const m = MIX.saved[Number(l.dataset.mixload)]; MIX.tracks = m.tracks.slice(); MIX.pref = m.artists.slice(); MIX.manual = true; saveMix(); renderMix(); mixPlay(0); openMixWindow(m) }
   if (sh) { const m = MIX.saved[Number(sh.dataset.mixshare)]; shareMix(m.name, m.artists, m.tracks) }
   if (rm) { MIX.saved.splice(Number(rm.dataset.mixrm), 1); saveMix(); renderMix() }
 })
@@ -1562,6 +1562,7 @@ function mixPlay(i, list = MIX.tracks, fadeSecs = 3) {
   if (!loadDeck(a, list[MP.i])) { mixNext(); return }
   MP.curId = list[MP.i].id
   const blend = MP.canFade && !prev.paused && fadeSecs > 0
+  MP.lastFade = blend ? fadeSecs : (prev.paused ? 0 : 1.6)
   setBase(a, blend ? 0 : 1)
   MX.manual = false
   a.play().catch(() => toast('Tap Play the mix again to start.'))
@@ -1598,6 +1599,7 @@ function mixNext() { if (MP.i + 1 < MP.list.length) mixPlay(MP.i + 1, MP.list); 
 function mixStop() { MP.decks.forEach((a) => { a.pause(); setBase(a, 1) }); MX.manual = false; MP.playing = false; MP.paused = false; MP.fading = false; renderMixBar(); renderMix() }
 function renderMixBar() {
   renderFab()
+  if (MW.open) renderMW()
   mxRender()
   $('mix-bar').hidden = !MP.playing
   if (!MP.playing) return
@@ -1617,7 +1619,7 @@ function mediaSessionFor(t) {
     navigator.mediaSession.setActionHandler('previoustrack', () => mixPlay(MP.i - 1, MP.list))
   } catch { /* not supported */ }
 }
-$('mix-play').addEventListener('click', async () => { await autoOrder(); renderMix(); mixPlay(0) })
+$('mix-play').addEventListener('click', async () => { await autoOrder(); renderMix(); mixPlay(0); openMixWindow() })
 $('mb-next').addEventListener('click', () => mixNext())
 $('mb-prev').addEventListener('click', () => mixPlay(MP.i - 1, MP.list))
 $('mb-stop').addEventListener('click', () => mixStop())
@@ -1785,6 +1787,7 @@ function buildMixSegments() {
   mixProgress(0)
 }
 function mixProgress(inTrack) {
+  if (MW.open) mwProgress(inTrack)
   const t = MP.list[MP.i]; if (!t) return
   const cur = $('mb-progress').children[MP.i]
   if (cur) cur.firstElementChild.style.width = `${Math.max(0, Math.min(100, (inTrack / segLen(t)) * 100))}%`
@@ -2025,7 +2028,7 @@ $('mk-name').addEventListener('input', () => {
   saveMix(); renderMix(); mkLinks()
   clearTimeout(renameTimer); renameTimer = setTimeout(drawCover, 300)
 })
-$('mk-play').addEventListener('click', () => { $('mix-make-dlg').close(); mixPlay(0, mkCurrent.tracks); $('mix-section').scrollIntoView({ behavior: 'smooth', block: 'start' }) })
+$('mk-play').addEventListener('click', () => { $('mix-make-dlg').close(); mixPlay(0, mkCurrent.tracks); openMixWindow(mkCurrent) })
 $('mk-close').addEventListener('click', () => $('mix-make-dlg').close())
 
 // ---------- Keep this vibe going: tracks by the same or similar artists ----------
@@ -2155,12 +2158,12 @@ function renderFab() {
   fab.setAttribute('aria-label', MP.playing ? `${$('fab-label').textContent}, ${$('fab-sub').textContent}` : `Play my mix: ${n} tracks, blended`)
 }
 $('mix-fab').addEventListener('click', async () => {
-  if (MP.playing) { $('mb-toggle').click(); return }
+  if (MP.playing) { openMixWindow(); return }
   if (MIX.tracks.length < 2) return
   $('fab-label').textContent = 'Mixing…'
   await autoOrder(); renderMix()
   mixPlay(0, MIX.tracks)
-  toast(`Mixing ${MIX.tracks.length} tracks — warm-up → peak → cool-down`)
+  openMixWindow()
 })
 
 // ---------- Vanta.js scenes: artistic stage visuals (MIT, by Teng Bao) ----------
@@ -2584,3 +2587,261 @@ document.addEventListener('click', (e) => {
     } else tp.textContent = `Tap ${4 - taps.length}…`
   }
 })
+
+// ---------- The mix window: a full-screen player for playlists ----------
+const MW = { open: false, meta: { name: 'My mix', artists: [], genres: [] }, idle: 0, curId: '' }
+function mwMetaFor(list, given) {
+  if (given) return { name: given.name, artists: given.artists || [], genres: given.genres || [] }
+  const ids = list.map((t) => t.id).join('|')
+  const m = MIX.saved.find((x) => x.tracks.map((t) => t.id).join('|') === ids)
+  return m ? { name: m.name, artists: m.artists || [], genres: m.genres || [] } : { name: 'My mix', artists: MIX.pref.slice(), genres: MIX.genres.slice() }
+}
+function openMixWindow(given) {
+  if (!MP.playing && !MIX.tracks.length) return
+  MW.meta = mwMetaFor(MP.list.length ? MP.list : MIX.tracks, given)
+  MW.open = true
+  $('mixwin').hidden = false
+  document.documentElement.style.overflow = 'hidden'
+  renderMW(true)
+  artStart()
+  mwWake()
+  $('mw-toggle').focus({ preventScroll: true })
+}
+function closeMixWindow() {
+  MW.open = false
+  $('mixwin').hidden = true; $('mw-pl-menu').hidden = true
+  document.documentElement.style.overflow = ''
+  artStop()
+  $('mix-fab').focus({ preventScroll: true })
+}
+function mwShowName(t) { return t.ext ? `Your track · ${t.ext.genre || 'preview'}` : `${showsById.get(t.show)?.name || ''}${t.epTitle ? ` · ${t.epTitle}` : ''}` }
+function renderMW(first) {
+  const list = MP.list.length ? MP.list : MIX.tracks
+  const i = MP.playing ? MP.i : 0
+  const t = list[i]; if (!t) return
+  $('mw-name').textContent = MW.meta.name
+  $('mw-title').textContent = t.title.replace(/\s*\[[^\]]*\]\s*$/, '')
+  $('mw-sub').textContent = mwShowName(t)
+  $('mw-count').textContent = `Track ${i + 1} of ${list.length}`
+  $('mixwin').classList.toggle('is-playing', MP.playing && !MP.paused)
+  $('mw-toggle').setAttribute('aria-label', MP.playing && !MP.paused ? 'Pause' : 'Play')
+  $('mw-prev').disabled = i === 0; $('mw-next').disabled = i >= list.length - 1
+  const total = list.reduce((a, x) => a + segLen(x), 0)
+  $('mw-total').textContent = fmtTime(total)
+  $('mw-progress').innerHTML = list.map((x, n) => `<span class="mbs${n < i ? ' done' : n === i ? ' now' : ''}" style="flex-grow:${segLen(x).toFixed(1)}"><i></i></span>`).join('')
+  $('mw-list').innerHTML = list.map((x, n) => `<li><button type="button" class="${n === i ? 'on' : ''}" data-mwjump="${n}"><span class="tt">${n === i ? '<span class="dj-eq" aria-label="playing"><i></i><i></i><i></i></span>' : n + 1}</span><span><span class="ct">${x.approx ? '≈ ' : ''}${esc(x.title)}</span><span class="cm">${esc(mwShowName(x))}</span></span></button></li>`).join('')
+  if (t.id !== MW.curId) { const firstArt = !MW.curId || first; MW.curId = t.id; artMorphTo(t, firstArt ? 0 : (MP.lastFade || 1.6)) }
+}
+function mwProgress(inTrack) {
+  const list = MP.list, t = list[MP.i]; if (!t) return
+  const cur = $('mw-progress').children[MP.i]
+  if (cur) cur.firstElementChild.style.width = `${Math.max(0, Math.min(100, (inTrack / segLen(t)) * 100))}%`
+  const before = list.slice(0, MP.i).reduce((a, x) => a + segLen(x), 0)
+  $('mw-el').textContent = fmtTime(before + Math.max(0, Math.min(segLen(t), inTrack)))
+}
+function mwWake() {
+  $('mixwin').classList.remove('calm')
+  clearTimeout(MW.idle)
+  MW.idle = setTimeout(() => { if (MW.open && $('mw-list-wrap').hidden && $('mw-pl-menu').hidden) $('mixwin').classList.add('calm') }, 7000)
+}
+for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel']) $('mixwin').addEventListener(ev, mwWake, { passive: true })
+$('mw-close').addEventListener('click', closeMixWindow)
+$('mixwin').addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) { e.preventDefault(); if (!$('mw-pl-menu').hidden) $('mw-pl-menu').hidden = true; else closeMixWindow() } })
+$('mw-toggle').addEventListener('click', () => { if (!MP.playing) { mixPlay(0, MIX.tracks); return } $('mb-toggle').click(); renderMW() })
+$('mw-prev').addEventListener('click', () => { if (MP.i > 0) mixPlay(MP.i - 1, MP.list) })
+$('mw-next').addEventListener('click', () => mixNext())
+$('mw-tracks').addEventListener('click', () => {
+  const w = $('mw-list-wrap'); w.hidden = !w.hidden
+  $('mw-tracks').setAttribute('aria-expanded', String(!w.hidden))
+  if (!w.hidden) w.querySelector('.on')?.scrollIntoView({ block: 'center' })
+})
+$('mw-list').addEventListener('click', (e) => { const b = e.target.closest('[data-mwjump]'); if (b) mixPlay(Number(b.dataset.mwjump), MP.list.length ? MP.list : MIX.tracks) })
+$('mix-bar').addEventListener('click', (e) => { if (!e.target.closest('button')) openMixWindow() })
+
+// add the playing track to a playlist
+function mwPlMenu() {
+  const t = (MP.list.length ? MP.list : MIX.tracks)[MP.i] || MIX.tracks[0]; if (!t) return
+  const m = $('mw-pl-menu')
+  m.innerHTML = `<p class="om-title">Add “${esc(t.title.split(' - ').pop().slice(0, 40))}” to</p>` +
+    MIX.saved.map((p, n) => `<button type="button" role="menuitem" data-addpl="${n}">${esc(p.name)} <span class="cm">· ${p.tracks.length}</span></button>`).join('') +
+    `<form class="pl-new" id="pl-new"><input class="ms-input" id="pl-new-name" type="text" maxlength="60" placeholder="New playlist name" aria-label="New playlist name"><button class="ch-ok" type="submit">Create</button></form>`
+  m.hidden = false
+  const r = $('mw-addpl').getBoundingClientRect()
+  m.style.top = `${r.bottom + 8}px`; m.style.left = `${Math.max(12, Math.min(innerWidth - m.offsetWidth - 12, r.right - m.offsetWidth))}px`
+  m.querySelector('button, input')?.focus()
+}
+$('mw-addpl').addEventListener('click', () => { if ($('mw-pl-menu').hidden) mwPlMenu(); else $('mw-pl-menu').hidden = true })
+$('mw-pl-menu').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-addpl]'); if (!b) return
+  const t = (MP.list.length ? MP.list : MIX.tracks)[MP.i]; const p = MIX.saved[Number(b.dataset.addpl)]
+  if (!t || !p) return
+  if (p.tracks.some((x) => x.id === t.id)) toast(`Already in ${p.name}`)
+  else { p.tracks.push({ ...t }); saveMix(); renderMix(); toast(`Added to ${p.name}`) }
+  $('mw-pl-menu').hidden = true
+})
+$('mw-pl-menu').addEventListener('submit', (e) => {
+  e.preventDefault()
+  const t = (MP.list.length ? MP.list : MIX.tracks)[MP.i]; if (!t) return
+  const name = $('pl-new-name').value.trim() || `Playlist · ${new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`
+  MIX.saved.unshift({ id: Date.now(), name, artists: t.artists.slice(0, 3), genres: MIX.genres.slice(), tracks: [{ ...t }] })
+  saveMix(); renderMix(); $('mw-pl-menu').hidden = true
+  toast(`Made “${name}” with this track`)
+})
+
+// share and save
+function mwCurrent() { const list = MP.list.length ? MP.list : MIX.tracks; return { id: Date.now(), name: MW.meta.name, artists: MW.meta.artists, genres: MW.meta.genres, tracks: list.slice() } }
+$('mw-share').addEventListener('click', () => showMixSheet(mwCurrent()))
+$('mw-save').addEventListener('click', () => {
+  $('ws-name').value = MW.meta.name
+  const probe = new File(['x'], 'x.png', { type: 'image/png' })
+  $('ws-phone').hidden = !(navigator.canShare && navigator.canShare({ files: [probe] }))
+  $('mwsave-dlg').showModal(); $('ws-name').select()
+})
+$('mwsave-dlg').addEventListener('close', async () => {
+  const how = $('mwsave-dlg').returnValue
+  if (how !== 'save' && how !== 'phone') return
+  const name = $('ws-name').value.trim() || 'My Afterglowing mix'
+  MW.meta.name = name; $('mw-name').textContent = name
+  mkCurrent = { ...mwCurrent(), name }
+  // keep it in Your mixes under this name too
+  const ids = mkCurrent.tracks.map((t) => t.id).join('|')
+  const same = MIX.saved.find((m) => m.tracks.map((t) => t.id).join('|') === ids)
+  if (same) same.name = name; else MIX.saved.unshift({ ...mkCurrent })
+  saveMix(); renderMix()
+  await drawCover()
+  const files = []
+  if ($('ws-cover').checked && coverBlob) files.push(new File([coverBlob], fileName('png'), { type: 'image/png' }))
+  if ($('ws-list').checked) {
+    const lines = ['#EXTM3U', `#PLAYLIST:${name}`]
+    for (const t of mkCurrent.tracks) { const ep = epOf(t); if (!ep) continue; lines.push(`#EXTINF:${Math.round(t.end - t.start)},${t.title}`, `#EXTVLCOPT:start-time=${Math.round(t.start)}`, `#EXTVLCOPT:stop-time=${Math.round(t.end)}`, ep.audio) }
+    files.push(new File([lines.join('\n') + '\n'], fileName('m3u'), { type: 'audio/x-mpegurl' }))
+  }
+  if ($('ws-text').checked) {
+    const txt = [`${name}`, `${mkCurrent.tracks.length} tracks · mixed on Afterglowing`, '', ...mkCurrent.tracks.map((t, i) => `${String(i + 1).padStart(2, '0')}. ${t.title}  (${mwShowName(t)})`), '', mixUrl(name, mkCurrent.artists, mkCurrent.tracks, mkCurrent.genres)].join('\n')
+    files.push(new File([txt + '\n'], fileName('txt'), { type: 'text/plain' }))
+  }
+  if (!files.length) return
+  if (how === 'phone') {
+    try { await navigator.share({ files, title: name }); return } catch (err) { if (err?.name === 'AbortError') return }
+  }
+  files.forEach((f, i) => setTimeout(() => download(f, f.name), i * 350))
+  toast(`Saved “${name}” to your device`)
+})
+
+// ---------- Modern-art compositions with a morphing, trippy dissolve ----------
+// Each track gets a Bauhaus / Kandinsky-style composition (circles, rings, half
+// discs, bars, arcs, triangles, lines) in its show's colours, pulsing with the
+// beat. When the mix moves on, shapes morph into the next composition while the
+// canvas swirls, mirrors into a kaleidoscope, slices and shifts hue, then settles.
+const ART = { c: $('mw-art'), g: null, raf: 0, from: null, to: null, t0: 0, dur: 0, k: 0, h: 0, w: 0, h2: 0 }
+const KINDS = ['circle', 'ring', 'half', 'bar', 'arc', 'tri', 'line', 'dots']
+function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
+function hexRgb(h) { const n = parseInt(String(h).replace('#', ''), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255] }
+function rotHue([r, g, b], deg) {
+  const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a)
+  const m = [0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928, 0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.14, 0.072 - c * 0.072 - s * 0.283, 0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072]
+  return [r * m[0] + g * m[1] + b * m[2], r * m[3] + g * m[4] + b * m[5], r * m[6] + g * m[7] + b * m[8]].map((v) => Math.max(0, Math.min(255, v)))
+}
+function compFor(t) {
+  const R = rng(hashNum(t.id))
+  const show = t.ext ? '#e2523a' : (showsById.get(t.show)?.color || '#b9a6f2')
+  const base = hexRgb(show)
+  const pal = [base, rotHue(base, 180), hexRgb('#f7b733'), hexRgb('#f3ece0'), hexRgb('#22b3b5'), rotHue(base, 60), hexRgb('#e2523a')]
+  const light = R() < 0.22
+  const bg = light ? hexRgb('#efe7d8') : (R() < 0.5 ? hexRgb('#14171a') : rotHue([20, 24, 40], R() * 360))
+  const n = 9 + Math.floor(R() * 6)
+  const shapes = Array.from({ length: n }, (_, i) => ({
+    kind: KINDS[Math.floor(R() * KINDS.length)],
+    x: 0.08 + R() * 0.84, y: 0.06 + R() * 0.64, r: (i === 0 ? 0.28 : 0.04) + R() * (i === 0 ? 0.12 : 0.18),
+    rot: R() * Math.PI * 2, spin: (R() - 0.5) * 0.25, col: pal[Math.floor(R() * pal.length)].slice(), a: 0.75 + R() * 0.25,
+    beat: R() < 0.5 ? 'k' : 'h', w: 0.006 + R() * 0.02,
+  }))
+  return { bg, shapes, light }
+}
+const lerp = (a, b, x) => a + (b - a) * x
+const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2)
+function drawShape(g, s, W, H, k, h, time, alpha) {
+  const M = Math.min(W, H)
+  const pulse = 1 + (s.beat === 'k' ? k * 0.12 : h * 0.08)
+  const x = s.x * W, y = s.y * H, r = s.r * M * pulse
+  g.save(); g.translate(x, y); g.rotate(s.rot + time * s.spin)
+  g.globalAlpha = Math.max(0, Math.min(1, s.a * alpha))
+  const col = `rgb(${s.col.map((v) => Math.round(v)).join(',')})`
+  g.fillStyle = col; g.strokeStyle = col; g.lineWidth = Math.max(1.5, s.w * M * (1 + k * 0.6)); g.lineCap = 'round'
+  g.beginPath()
+  switch (s.kind) {
+    case 'circle': g.arc(0, 0, r, 0, Math.PI * 2); g.fill(); break
+    case 'ring': g.arc(0, 0, r, 0, Math.PI * 2); g.stroke(); break
+    case 'half': g.arc(0, 0, r, 0, Math.PI); g.closePath(); g.fill(); break
+    case 'bar': g.rect(-r * 1.4, -r * 0.16, r * 2.8, r * 0.32); g.fill(); break
+    case 'arc': g.arc(0, 0, r, 0, Math.PI * (0.6 + h * 0.6)); g.stroke(); break
+    case 'tri': g.moveTo(0, -r); g.lineTo(r * 0.87, r * 0.5); g.lineTo(-r * 0.87, r * 0.5); g.closePath(); g.fill(); break
+    case 'line': g.moveTo(-r * 1.6, 0); g.lineTo(r * 1.6, 0); g.stroke(); break
+    case 'dots': for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) { g.moveTo(-r + i * r * 0.5 + r * 0.06, -r + j * r * 0.5); g.arc(-r + i * r * 0.5, -r + j * r * 0.5, r * 0.06 * pulse, 0, Math.PI * 2) } g.fill(); break
+  }
+  g.restore()
+}
+function artMorphTo(track, secs) {
+  const next = compFor(track)
+  if (!ART.to || secs <= 0) { ART.from = null; ART.to = next; ART.dur = 0; return }
+  ART.from = ART.to; ART.to = next; ART.t0 = performance.now(); ART.dur = Math.max(1.2, Math.min(16, secs)) * 1000
+}
+function mwBeat() {
+  const el = MP.decks[MP.d]; const t = MP.list[MP.i]
+  if (!MP.playing || MP.paused || !t || el.paused) return [0, 0]
+  const ep = !t.ext && episodes.find((e) => e.id === t.ep)
+  const b = ep && beatCache.get(ep.id)
+  if (ep && ep.beats && !b) beatBytes(ep)
+  if (b) { const v = b[Math.floor(el.currentTime * VIZ_FPS)] || 0; return [(v >> 4) / 15, (v & 15) / 15] }
+  const bpm = t.bed?.bpm || mixTempo(); const ph = (el.currentTime * bpm / 60) % 1
+  return [Math.pow(1 - ph, 5) * 0.8, 0.3 + 0.2 * Math.sin(el.currentTime * 7)]
+}
+function artFrame(ts) {
+  ART.raf = 0
+  if (!MW.open || document.hidden) return
+  const c = ART.c, g = ART.g || (ART.g = c.getContext('2d'))
+  const W = Math.round(c.clientWidth * Math.min(1.5, devicePixelRatio || 1)), H = Math.round(c.clientHeight * Math.min(1.5, devicePixelRatio || 1))
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H }
+  const [kick, hi] = mwBeat()
+  ART.k = kick > ART.k ? kick : ART.k * 0.86; ART.h = hi > ART.h ? hi : ART.h * 0.8
+  const time = ts / 1000
+  let x = 1
+  if (ART.from && ART.dur) { x = Math.min(1, (ts - ART.t0) / ART.dur); if (x >= 1) ART.from = null }
+  const e = ease(x), s = ART.from ? Math.sin(Math.PI * x) : 0 // s = how deep into the trip we are
+  const A = ART.from || ART.to, B = ART.to
+  const bg = A.bg.map((v, i) => lerp(v, B.bg[i], e))
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.setTransform(1, 0, 0, 1, 0, 0)
+  g.fillStyle = `rgb(${bg.map(Math.round).join(',')})`; g.fillRect(0, 0, W, H)
+  // swirl the whole composition during the dissolve
+  g.save()
+  if (s > 0) { g.translate(W / 2, H / 2); g.rotate(s * 0.9 * (hashNum(B.shapes.length + '') % 2 ? 1 : -1)); g.scale(1 + s * 0.3, 1 + s * 0.3); g.translate(-W / 2, -H / 2) }
+  const n = Math.max(A.shapes.length, B.shapes.length)
+  for (let i = 0; i < n; i++) {
+    const a = A.shapes[i], b = B.shapes[i]
+    if (!ART.from) { if (b) drawShape(g, b, W, H, ART.k, ART.h, time, 1); continue }
+    if (a && b) {
+      const m = { ...b, x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e), r: lerp(a.r, b.r, e) * (1 + s * 0.4), rot: lerp(a.rot, b.rot, e) + s * 2, col: a.col.map((v, j) => lerp(v, b.col[j], e)), a: lerp(a.a, b.a, e), w: lerp(a.w, b.w, e) }
+      if (a.kind === b.kind) drawShape(g, m, W, H, ART.k, ART.h, time, 1)
+      else { drawShape(g, { ...m, kind: a.kind }, W, H, ART.k, ART.h, time, 1 - e); drawShape(g, m, W, H, ART.k, ART.h, time, e) }
+    } else if (a) drawShape(g, { ...a, r: a.r * (1 - e) }, W, H, ART.k, ART.h, time, 1 - e)
+    else if (b) drawShape(g, { ...b, r: b.r * e }, W, H, ART.k, ART.h, time, e)
+  }
+  g.restore()
+  if (s > 0.02) {
+    // kaleidoscope: mirrored, rotated copies of the frame blended by difference
+    g.save(); g.globalCompositeOperation = 'difference'; g.globalAlpha = 0.55 * s
+    for (let k = 1; k <= 3; k++) { g.setTransform(1, 0, 0, 1, 0, 0); g.translate(W / 2, H / 2); g.rotate((k * Math.PI * 2) / 3 + time * 0.3); g.scale(k % 2 ? -1 : 1, 1); g.drawImage(c, -W / 2, -H / 2, W, H) }
+    g.restore()
+    // horizontal slice displacement
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0)
+    const slices = 14, sh = H / slices
+    for (let i = 0; i < slices; i++) { const off = Math.sin(i * 1.7 + time * 9) * s * W * 0.06; if (Math.abs(off) > 1) g.drawImage(c, 0, i * sh, W, sh, off, i * sh, W, sh) }
+    g.restore()
+  }
+  c.style.filter = s > 0.02 ? `hue-rotate(${Math.round(s * 160)}deg) saturate(${(1 + s * 0.8).toFixed(2)})` : ''
+  $('mixwin').classList.toggle('light-art', (B.light && !ART.from) || false)
+  ART.raf = requestAnimationFrame(artFrame)
+}
+function artStart() { if (!ART.raf) ART.raf = requestAnimationFrame(artFrame) }
+function artStop() { if (ART.raf) cancelAnimationFrame(ART.raf); ART.raf = 0 }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && MW.open) artStart() })

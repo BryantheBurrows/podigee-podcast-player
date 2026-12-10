@@ -225,6 +225,51 @@
   <span class="fab-icon" aria-hidden="true"><svg class="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg><svg class="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></span>
   <span class="fab-text"><span class="fab-label" id="fab-label">Play my mix</span><span class="fab-sub" id="fab-sub"></span></span>
 </button>
+<div class="mixwin" id="mixwin" role="dialog" aria-modal="true" aria-labelledby="mw-title" hidden>
+  <canvas class="mw-art" id="mw-art" aria-hidden="true"></canvas>
+  <div class="mw-shade" aria-hidden="true"></div>
+  <div class="mw-top">
+    <button class="sv-btn" id="mw-close" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Back</span></button>
+    <div class="sv-top-right">
+      <button class="sv-btn" id="mw-addpl" type="button" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 11h10M4 16h6M17 13v8M13 17h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Add to playlist</span></button>
+      <button class="sv-btn" id="mw-save" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Save to device</span></button>
+      <button class="sv-btn" id="mw-share" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="19" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4" stroke="currentColor" stroke-width="2"/></svg><span>Share</span></button>
+    </div>
+  </div>
+  <div class="mw-main">
+    <p class="mw-kicker" id="mw-name"></p>
+    <h2 class="mw-title" id="mw-title"></h2>
+    <p class="mw-sub" id="mw-sub"></p>
+  </div>
+  <div class="mw-bottom">
+    <div class="mb-progress mw-progress" id="mw-progress" aria-hidden="true"></div>
+    <div class="sv-times"><span id="mw-el">0:00</span><span id="mw-count"></span><span id="mw-total"></span></div>
+    <div class="sv-controls">
+      <button class="sv-c" id="mw-prev" type="button" aria-label="Previous track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M19 5.5v13L9 12z" fill="currentColor"/></svg></button>
+      <button class="sv-c big" id="mw-toggle" type="button" aria-label="Pause"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg><svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></button>
+      <button class="sv-c" id="mw-next" type="button" aria-label="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M5 5.5v13L15 12z" fill="currentColor"/></svg></button>
+      <button class="sv-btn" id="mw-tracks" type="button" aria-expanded="false" aria-controls="mw-list-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="4.5" cy="6" r="1.4" fill="currentColor"/><circle cx="4.5" cy="12" r="1.4" fill="currentColor"/><circle cx="4.5" cy="18" r="1.4" fill="currentColor"/></svg><span>Tracks</span></button>
+    </div>
+  </div>
+  <aside class="mw-list" id="mw-list-wrap" hidden aria-label="Tracks in this mix"><ol id="mw-list"></ol></aside>
+  <div class="out-menu mw-pl-menu" id="mw-pl-menu" role="menu" hidden></div>
+</div>
+<dialog class="cast-help mix-dialog" id="mwsave-dlg" aria-labelledby="ws-title">
+  <form method="dialog" id="ws-form">
+    <h2 id="ws-title">Save to device</h2>
+    <label class="ms-label" for="ws-name">Name it</label>
+    <input class="ms-input" id="ws-name" type="text" maxlength="60" required autocomplete="off">
+    <p class="ms-label">What to save</p>
+    <label class="ws-opt"><input type="checkbox" id="ws-cover" checked> Cover image (PNG)</label>
+    <label class="ws-opt"><input type="checkbox" id="ws-list" checked> Playlist for VLC (M3U)</label>
+    <label class="ws-opt"><input type="checkbox" id="ws-text" checked> Tracklist (text)</label>
+    <div class="mm-actions">
+      <button class="setting" type="submit" value="cancel" formnovalidate>Cancel</button>
+      <button class="setting" type="submit" value="phone" id="ws-phone" hidden>Save to phone…</button>
+      <button class="ch-ok" type="submit" value="save">Save</button>
+    </div>
+  </form>
+</dialog>
 <p class="toast" id="toast" role="status" hidden></p>
 <dialog class="cast-help mix-dialog" id="mix-more-dlg" aria-labelledby="mm-title">
   <h2 id="mm-title">More like these?</h2>
