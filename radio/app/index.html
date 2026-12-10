@@ -142,6 +142,7 @@
         <button class="dj-open" id="dj-open" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="12" r="1.4" fill="currentColor"/><path d="M16 5v14M20 8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>I’m the DJ now</button>
         <button class="setting" id="mix-more" type="button">More like these</button>
         <button class="setting" id="mix-save" type="button">Save mix</button>
+        <button class="setting find-open" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Add any track</button>
         <button class="setting" id="mix-share" type="button">Share</button>
         <button class="setting" id="mix-clear" type="button">Clear</button>
       </div>
@@ -322,8 +323,20 @@
     <button class="mix-play" type="button" id="dj-drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg><span>Drop the mix</span></button>
     <button class="setting" type="button" id="dj-next" hidden>Mix in next</button>
     <button class="setting" type="button" id="dj-smart">Smart order</button>
+    <button class="setting find-open" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Add any track</button>
   </div>
   <ol class="dj-list" id="dj-list"></ol>
+</dialog>
+<dialog class="cast-help mix-dialog find-dlg" id="find-dlg" aria-labelledby="fd-title">
+  <h2 id="fd-title">Add any track</h2>
+  <p class="ch-lead">Search any artist — every genre is welcome. Each song comes in as its 30-second preview, with a techno beat underneath to blend it into your mix.</p>
+  <form class="find-form" id="find-form" role="search">
+    <label class="ms-label" for="find-q">Artist</label>
+    <div class="find-row"><input class="ms-input" id="find-q" type="search" placeholder="e.g. Duran Duran" autocomplete="off" enterkeyhint="search"><button class="ch-ok" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Search</button></div>
+  </form>
+  <ol class="find-list" id="find-list" aria-live="polite"></ol>
+  <p class="mk-note">Previews and artwork from the Apple Music catalogue.</p>
+  <div class="mm-actions"><button class="setting" type="button" id="find-close">Done</button></div>
 </dialog>
 <dialog class="cast-help mix-dialog" id="mix-save-dlg" aria-labelledby="ms-title">
   <form method="dialog" id="ms-form">

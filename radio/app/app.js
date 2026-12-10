@@ -1493,13 +1493,13 @@ function mixAdd(t) {
 function bpmTag(f) { return f ? `${f.bpm ? `~${f.bpm} BPM · ` : ''}<span class="nrg" style="--e:${Math.min(1, 0.15 + f.energy * 3).toFixed(2)}" aria-label="energy ${Math.round(f.energy * 100)}%"></span>` : '' }
 function renderMix() {
   const has = MIX.tracks.length > 0
-  $('mix-section').hidden = !has && !MIX.saved.length && !MP.playing
+  $('mix-section').hidden = !current && !has && !MIX.saved.length && !MP.playing
   $('mix-list').innerHTML = MIX.tracks.map((t, n) => {
     const s = showsById.get(t.show)
     const f = MIX.feats.get(t.id)
     return `<li class="mix-item${MP.playing && MP.list === MIX.tracks && MP.i === n ? ' on' : ''}">
       <span class="mi-n">${n + 1}</span>
-      <span class="mi-main"><span class="ct">${t.approx ? '≈ ' : ''}${esc(t.title)}</span><span class="cm">${esc(s?.name || '')} · ${esc(fmtTime(t.start))}–${esc(fmtTime(t.end))} ${bpmTag(f)}</span></span>
+      <span class="mi-main"><span class="ct">${t.approx ? '≈ ' : ''}${esc(t.title)}</span><span class="cm">${t.ext ? `Your track · ${esc(t.ext.genre || 'preview')} · beat ${esc(t.bed?.mode || 'subtle')}` : `${esc(s?.name || '')} · ${esc(fmtTime(t.start))}`}${t.ext ? ' · 0:30 preview' : `–${esc(fmtTime(t.end))}`} ${bpmTag(f)}</span></span>
       <button class="del" type="button" data-mixdel="${n}" aria-label="Remove ${esc(t.title)} from the mix">Remove</button>
     </li>`
   }).join('') || '<li class="mix-empty">Add tracks with the Mix me up button while you listen.</li>'
@@ -1540,7 +1540,7 @@ const MX = { master: store.read('mx-master', 1), player: store.read('mx-player',
 function deckGain(d) { return (d === 0 ? MX.a : MX.b) * MX.master }
 function setBase(el, v) { const d = MP.decks.indexOf(el); if (d < 0) return; MP.base[d] = v; try { el.volume = Math.max(0, Math.min(1, v * deckGain(d))) } catch { /* fixed volume */ } }
 MP.decks.forEach((a) => { a.preload = 'auto'; a.setAttribute('x-webkit-airplay', 'allow'); a.addEventListener('timeupdate', mixTick) })
-function epOf(t) { return episodes.find((e) => e.id === t.ep) }
+function epOf(t) { return t.ext ? { id: t.id, audio: t.ext.src, title: t.epTitle } : episodes.find((e) => e.id === t.ep) }
 function loadDeck(a, t) {
   const ep = epOf(t); if (!ep) return false
   a.dataset.track = t.id
@@ -1718,7 +1718,7 @@ $('mix-save-dlg').addEventListener('close', () => {
 function b64u(str) { return btoa(unescape(encodeURIComponent(str))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') }
 function unb64u(str) { return decodeURIComponent(escape(atob(str.replace(/-/g, '+').replace(/_/g, '/')))) }
 function mixUrl(name, artists, tracks, genres = []) {
-  const data = { n: name, a: artists.slice(0, 10), g: genres.slice(0, 5), t: tracks.slice(0, 40).map((t) => [hashNum(t.ep).toString(36), Math.round(t.start), Math.round(t.end), t.title.slice(0, 90), t.approx ? 1 : 0]) }
+  const data = { n: name, a: artists.slice(0, 10), g: genres.slice(0, 5), t: tracks.slice(0, 40).map((t) => (t.ext ? [`@${t.ext.tid}`, 0, Math.round(t.end), t.title.slice(0, 90), 0, t.bed?.mode || 'subtle', t.bed?.bpm || 0] : [hashNum(t.ep).toString(36), Math.round(t.start), Math.round(t.end), t.title.slice(0, 90), t.approx ? 1 : 0])) }
   return `${location.origin}${location.pathname}?mix=${b64u(JSON.stringify(data))}`
 }
 async function shareMix(name, artists, tracks) {
@@ -1730,13 +1730,17 @@ async function shareMix(name, artists, tracks) {
   catch { prompt('Copy this link to share your mix:', url) }
 }
 $('mix-share').addEventListener('click', () => shareMix(MIX.saved[0] && MIX.saved[0].tracks.length === MIX.tracks.length ? MIX.saved[0].name : 'My Afterglowing mix', MIX.pref, MIX.tracks))
-function openSharedMix() {
+async function openSharedMix() {
   const q = new URLSearchParams(location.search).get('mix')
   if (!q || !episodes.length) return
   try {
     const d = JSON.parse(unb64u(q))
     const byHash = new Map(episodes.map((e) => [hashNum(e.id).toString(36), e]))
-    const tracks = (d.t || []).map(([h, start, end, title, approx]) => {
+    const extIds = (d.t || []).filter((x) => String(x[0]).startsWith('@')).map((x) => String(x[0]).slice(1))
+    const found = extIds.length ? await itunes('lookup', { id: extIds.join(',') }).catch(() => []) : []
+    const byTid = new Map(found.map((r) => [String(r.trackId), r]))
+    const tracks = (d.t || []).map(([h, start, end, title, approx, bedMode, bedBpm]) => {
+      if (String(h).startsWith('@')) { const r = byTid.get(String(h).slice(1)); if (!r) return null; const t = extTrack(r); t.bed = { mode: bedMode || 'subtle', bpm: bedBpm || 0 }; return t }
       const ep = byHash.get(h); if (!ep) return null
       return { id: `${ep.id}@${start}`, ep: ep.id, show: ep.show, epTitle: ep.title, start, end, title: String(title || ''), approx: !!approx, ...describeTrack(String(title || '')) }
     }).filter(Boolean)
@@ -2260,7 +2264,7 @@ function renderDJ() {
     return `<li class="dj-item${on ? ' on' : ''}${live && n < MP.i ? ' played' : ''}" data-id="${esc(t.id)}">
       <button type="button" class="dj-handle" aria-label="Drag to move ${esc(t.title)}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></button>
       <span class="dj-n">${on ? '<span class="dj-eq" aria-label="playing"><i></i><i></i><i></i></span>' : n + 1}</span>
-      <span class="dj-main"><span class="ct">${t.approx ? '≈ ' : ''}${esc(t.title)}</span><span class="cm">${esc(showsById.get(t.show)?.name || '')} · ${esc(fmtTime(Math.max(0, t.end - t.start)))} ${bpmTag(f)}</span></span>
+      <span class="dj-main"><span class="ct">${t.approx ? '≈ ' : ''}${esc(t.title)}</span><span class="cm">${t.ext ? `Your track · ${esc(t.ext.genre || 'preview')}` : esc(showsById.get(t.show)?.name || '')} · ${esc(fmtTime(Math.max(0, t.end - t.start)))} ${bpmTag(f)}</span>${t.ext ? `<span class="dj-bed"><button type="button" data-bedmode="${esc(t.id)}">Beat: ${esc(t.bed?.mode || 'subtle')}</button><button type="button" data-tap="${esc(t.id)}">${t.bed?.bpm ? `${t.bed.bpm} BPM` : 'Tap tempo'}</button></span>` : ''}</span>
       <span class="dj-move"><button type="button" data-up="${n}" aria-label="Move up" ${n === 0 ? 'disabled' : ''}>↑</button><button type="button" data-down="${n}" aria-label="Move down" ${n === list.length - 1 ? 'disabled' : ''}>↓</button></span>
       ${n < list.length - 1 ? `<button type="button" class="dj-blend" data-blend="${n}" aria-label="Transition into the next track: ${blendLabel(xfOf(t))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7c6 0 10 10 16 10M4 17c6 0 10-10 16-10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>${blendLabel(xfOf(t))}</button>` : '<span class="dj-end">End of mix</span>'}
     </li>`
@@ -2419,4 +2423,164 @@ $('mx-x').addEventListener('input', (e) => {
   setBase(MP.decks[cur], Math.cos(frac * Math.PI / 2)); setBase(MP.decks[other], Math.sin(frac * Math.PI / 2))
   if (frac >= 0.98) mxCommit()
   else if (frac < 0.02) { MP.decks[other].pause(); setBase(MP.decks[other], 1); MX.manual = false }
+})
+
+// ---------- Add any track: search the Apple Music catalogue by artist ----------
+// Songs come in as their 30-second previews (what any website may play without
+// a listener's own streaming login), with a generated techno beat underneath.
+let jsonpN = 0
+function itunes(kind, params) {
+  return new Promise((resolve, reject) => {
+    const cb = `__itunes${++jsonpN}`
+    const country = (navigator.language.split('-')[1] || 'US').toUpperCase()
+    const q = new URLSearchParams({ ...params, country, callback: cb })
+    const el = document.createElement('script')
+    const timer = setTimeout(() => { cleanup(); reject(new Error('timeout')) }, 9000)
+    function cleanup() { clearTimeout(timer); delete window[cb]; el.remove() }
+    window[cb] = (data) => { cleanup(); resolve((data && data.results) || []) }
+    el.onerror = () => { cleanup(); reject(new Error('failed')) }
+    el.src = `https://itunes.apple.com/${kind}?${q}`
+    document.head.appendChild(el)
+  })
+}
+function extTrack(r) {
+  return { id: `it:${r.trackId}`, ext: { tid: r.trackId, src: r.previewUrl, art: r.artworkUrl100, genre: r.primaryGenreName || '' },
+    show: 'search', epTitle: r.collectionName || '', start: 0, end: 29, title: `${r.artistName} - ${r.trackName}`, approx: false,
+    artists: [r.artistName], label: '', bed: { mode: 'subtle', bpm: 0 } }
+}
+let findResults = []
+const previewEl = new Audio()
+previewEl.preload = 'none'
+async function runFind(q) {
+  if (!q.trim()) return
+  $('find-list').innerHTML = '<li class="cm">Searching…</li>'
+  try {
+    const res = (await itunes('search', { term: q, media: 'music', entity: 'song', attribute: 'artistTerm', limit: '30' })).filter((r) => r.previewUrl)
+    findResults = res
+    $('find-list').innerHTML = res.map((r, n) => {
+      const inMix = MIX.tracks.some((t) => t.id === `it:${r.trackId}`)
+      return `<li class="find-row-item">
+        <img src="${esc(r.artworkUrl100 || '')}" alt="" width="52" height="52" loading="lazy">
+        <span class="fi-main"><span class="ct">${esc(r.trackName)}</span><span class="cm">${esc(r.artistName)} · ${esc(r.collectionName || '')}${r.primaryGenreName ? ` · ${esc(r.primaryGenreName)}` : ''}</span></span>
+        <button type="button" class="fi-play" data-prev="${n}" aria-label="Preview ${esc(r.trackName)}">▶</button>
+        <button type="button" class="vb-add" data-find="${n}" aria-label="Add ${esc(r.trackName)} to your mix" ${inMix ? 'disabled' : ''}>${inMix ? '✓' : '＋'}</button>
+      </li>`
+    }).join('') || `<li class="cm">No songs found for “${esc(q)}”. Try the artist’s full name.</li>`
+  } catch { $('find-list').innerHTML = '<li class="cm">The music catalogue didn’t answer — check your connection and try again.</li>' }
+}
+document.querySelectorAll('.find-open').forEach((b) => b.addEventListener('click', () => { $('find-dlg').showModal(); $('find-q').focus() }))
+$('find-form').addEventListener('submit', (e) => { e.preventDefault(); runFind($('find-q').value) })
+$('find-close').addEventListener('click', () => $('find-dlg').close())
+$('find-dlg').addEventListener('close', () => { previewEl.pause(); document.querySelectorAll('.fi-play').forEach((b) => (b.textContent = '▶')) })
+$('find-list').addEventListener('click', (e) => {
+  const pv = e.target.closest('[data-prev]'), add = e.target.closest('[data-find]')
+  if (pv) {
+    const r = findResults[Number(pv.dataset.prev)]
+    const same = previewEl.src === r.previewUrl && !previewEl.paused
+    document.querySelectorAll('.fi-play').forEach((b) => (b.textContent = '▶'))
+    if (same) { previewEl.pause(); return }
+    previewEl.src = r.previewUrl; previewEl.play().catch(() => {}); pv.textContent = '❚❚'
+  }
+  if (add) {
+    const t = extTrack(findResults[Number(add.dataset.find)])
+    mixAdd(t); add.textContent = '✓'; add.disabled = true
+  }
+})
+
+// ---------- The techno bed: a beat generated in the browser under added songs ----------
+// Kick on every beat, open hat on the off-beat, ticking 16ths, a clap on 2 and 4
+// and a rolling off-beat bass. Tempo = the mix's (or what you tap in).
+const BED = { ctx: null, out: null, timer: 0, next: 0, step: 0, track: null, deck: -1 }
+const BED_LEVEL = { off: 0, subtle: 0.32, full: 0.65 }
+function mixTempo() { const b = MIX.tracks.map((t) => MIX.feats.get(t.id)?.bpm).filter(Boolean); return b.length ? Math.round(b.reduce((a, x) => a + x, 0) / b.length) : 128 }
+function bedCtx() {
+  if (!BED.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; BED.ctx = new AC(); BED.out = BED.ctx.createGain(); BED.out.gain.value = 0; BED.out.connect(BED.ctx.destination) }
+  if (BED.ctx.state === 'suspended') BED.ctx.resume().catch(() => {})
+  return BED.ctx
+}
+let noiseBuf = null
+function noise(ctx) { if (noiseBuf) return noiseBuf; noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return noiseBuf }
+function hit(ctx, when, kind) {
+  const g = ctx.createGain(); g.connect(BED.out)
+  if (kind === 'kick') {
+    const o = ctx.createOscillator(); o.frequency.setValueAtTime(140, when); o.frequency.exponentialRampToValueAtTime(45, when + 0.12)
+    g.gain.setValueAtTime(1, when); g.gain.exponentialRampToValueAtTime(0.001, when + 0.35); o.connect(g); o.start(when); o.stop(when + 0.4)
+  } else if (kind === 'bass') {
+    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 55
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 320
+    g.gain.setValueAtTime(0.0001, when); g.gain.exponentialRampToValueAtTime(0.35, when + 0.01); g.gain.exponentialRampToValueAtTime(0.001, when + 0.12)
+    o.connect(f); f.connect(g); o.start(when); o.stop(when + 0.15)
+  } else {
+    const src = ctx.createBufferSource(); src.buffer = noise(ctx)
+    const f = ctx.createBiquadFilter(); f.type = kind === 'clap' ? 'bandpass' : 'highpass'; f.frequency.value = kind === 'clap' ? 1500 : 8000
+    const len = kind === 'ohat' ? 0.12 : kind === 'clap' ? 0.16 : 0.03
+    const lvl = kind === 'ohat' ? 0.35 : kind === 'clap' ? 0.45 : 0.14
+    g.gain.setValueAtTime(lvl, when); g.gain.exponentialRampToValueAtTime(0.001, when + len)
+    src.connect(f); f.connect(g); src.start(when); src.stop(when + len + 0.02)
+  }
+}
+function bedSchedule() {
+  const ctx = BED.ctx; if (!ctx || !BED.track) return
+  const el = MP.decks[BED.deck]
+  const level = BED_LEVEL[BED.track.bed?.mode || 'subtle'] * (MP.base[BED.deck] ?? 1) * MX.master
+  BED.out.gain.setTargetAtTime(el.paused ? 0 : level, ctx.currentTime, 0.05)
+  const spb = 60 / (BED.track.bed?.bpm || mixTempo()) / 4 // seconds per 16th
+  while (BED.next < ctx.currentTime + 0.12) {
+    const s = BED.step % 16
+    if (s % 4 === 0) hit(ctx, BED.next, 'kick')
+    if (s % 4 === 2) { hit(ctx, BED.next, 'ohat'); hit(ctx, BED.next, 'bass') }
+    if (s % 4 === 3) hit(ctx, BED.next, 'bass')
+    if (s === 4 || s === 12) hit(ctx, BED.next, 'clap')
+    hit(ctx, BED.next, 'hat')
+    BED.next += spb; BED.step++
+  }
+}
+function bedStart(deck, track) {
+  const ctx = bedCtx(); if (!ctx) return
+  if (BED.track === track && BED.deck === deck && BED.timer) return
+  BED.track = track; BED.deck = deck
+  // line the beat up with the song: start of the clip, or where you tapped
+  const el = MP.decks[deck], spb = 60 / (track.bed?.bpm || mixTempo()) / 4
+  const since = Math.max(0, el.currentTime - (track.bed?.phase || 0))
+  const steps = Math.ceil(since / spb)
+  BED.step = steps; BED.next = ctx.currentTime + (steps * spb - since)
+  clearInterval(BED.timer); BED.timer = setInterval(bedSchedule, 25)
+}
+function bedStop() { clearInterval(BED.timer); BED.timer = 0; BED.track = null; if (BED.out) BED.out.gain.setTargetAtTime(0, BED.ctx.currentTime, 0.05) }
+// follow the decks: run the bed while an added song is playing on either one
+setInterval(() => {
+  if (!MP.playing) { if (BED.track) bedStop(); return }
+  let pick = null
+  MP.decks.forEach((el, d) => { if (el.paused) return; const t = MP.list.find((x) => x.id === el.dataset.track); if (t?.ext && (t.bed?.mode || 'subtle') !== 'off' && (!pick || MP.base[d] > MP.base[pick.d])) pick = { d, t } })
+  if (pick) bedStart(pick.d, pick.t); else if (BED.track) bedStop()
+}, 200)
+// unlock audio on the first tap (iPhone needs this)
+window.addEventListener('pointerdown', () => { if (MIX.tracks.some((t) => t.ext)) bedCtx() }, { once: false, passive: true })
+
+// beat controls for added songs in the DJ booth
+const BED_MODES = ['subtle', 'full', 'off']
+const taps = []
+document.addEventListener('click', (e) => {
+  const m = e.target.closest('[data-bedmode]'), tp = e.target.closest('[data-tap]')
+  if (m) {
+    const t = MIX.tracks.find((x) => x.id === m.dataset.bedmode); if (!t) return
+    t.bed = { ...(t.bed || {}), mode: BED_MODES[(BED_MODES.indexOf(t.bed?.mode || 'subtle') + 1) % 3] }
+    saveMix(); renderMix(); if ($('dj-dlg').open) renderDJ()
+    if (BED.track && BED.track.id === t.id) BED.track = t
+  }
+  if (tp) {
+    const t = MIX.tracks.find((x) => x.id === tp.dataset.tap); if (!t) return
+    const now = performance.now(); taps.push(now); while (taps.length > 6) taps.shift()
+    if (taps.length >= 2 && now - taps[taps.length - 2] > 2000) taps.splice(0, taps.length - 1)
+    if (taps.length >= 4) {
+      const gaps = taps.slice(1).map((x, i) => x - taps[i]); const avg = gaps.reduce((a, b) => a + b, 0) / gaps.length
+      const bpm = Math.round(60000 / avg)
+      if (bpm >= 70 && bpm <= 180) {
+        const d = MP.decks.findIndex((el) => el.dataset.track === t.id && !el.paused)
+        t.bed = { ...(t.bed || {}), bpm, phase: d >= 0 ? MP.decks[d].currentTime % (60 / bpm) : 0 }
+        saveMix(); if (BED.track?.id === t.id) { clearInterval(BED.timer); BED.timer = 0; bedStart(BED.deck, t) }
+        tp.textContent = `${bpm} BPM`
+      }
+    } else tp.textContent = `Tap ${4 - taps.length}…`
+  }
 })

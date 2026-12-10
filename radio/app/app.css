@@ -617,3 +617,22 @@ html.tv .mix-fab { right: 40px; bottom: 40px; }
 .mx-xwrap input { width: 100%; height: 28px; accent-color: var(--amber); }
 .mx-note { margin: 10px 0 0; font-size: 11.5px; line-height: 1.4; color: var(--soft); }
 .mixer:not(.mixing) .mx-strips { justify-content: center; gap: 40px; }
+
+/* Add any track */
+.find-dlg { width: min(600px, calc(100vw - 24px)); }
+.find-form { margin: 0; display: block; }
+.cast-help form.find-form { display: block; margin: 0; }
+.find-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.find-row .ch-ok { display: inline-flex; align-items: center; gap: 6px; }
+.find-row .ch-ok svg, .find-open svg { width: 16px; height: 16px; }
+.find-open { display: inline-flex; align-items: center; gap: 6px; }
+.find-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 6px; max-height: 50vh; overflow: auto; }
+.find-row-item { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 6px; border-radius: 12px; }
+.find-row-item:hover { background: rgba(247, 243, 234, .05); }
+.find-row-item img { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; background: #2e3439; }
+.fi-main { display: grid; gap: 2px; min-width: 0; }
+.fi-main .ct { font-weight: 700; font-size: 14px; }
+.fi-main .cm { font-size: 12px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fi-play { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--ink); font-size: 13px; }
+.dj-bed { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.dj-bed button { min-height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid color-mix(in srgb, var(--amber) 60%, transparent); background: rgba(247, 183, 51, .1); color: var(--ink); font: 600 12px/1 var(--f-data); }
