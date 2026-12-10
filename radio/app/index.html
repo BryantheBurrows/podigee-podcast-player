@@ -206,6 +206,20 @@
   </div>
 </div>
 <div class="out-menu" id="out-menu" role="menu" hidden></div>
+<aside class="mixer" id="mixer" aria-label="Mixer" hidden>
+  <button class="mx-toggle" id="mx-toggle" type="button" aria-expanded="false" aria-controls="mx-panel">
+    <span class="mx-mini" aria-hidden="true"><i style="--l: var(--l2, 0)"></i><i style="--l: var(--l0, 0)"></i><i style="--l: var(--l1, 0)"></i></span>Mixer
+  </button>
+  <div class="mx-panel" id="mx-panel" hidden>
+    <div class="mx-strips">
+      <div class="mx-strip"><span class="mx-name" id="mx-l0">Player</span><div class="mx-pair"><span class="mx-meter" aria-hidden="true"><span class="mx-fill" style="--l: var(--l0, 0)"></span><span class="mx-peak" style="--p: var(--p0, 0)"></span></span><span class="mx-fader"><input type="range" id="mx-f0" min="0" max="100" value="100" aria-label="Channel volume"></span></div></div>
+      <div class="mx-strip" id="mx-strip-b" hidden><span class="mx-name">Deck B</span><div class="mx-pair"><span class="mx-meter" aria-hidden="true"><span class="mx-fill" style="--l: var(--l1, 0)"></span><span class="mx-peak" style="--p: var(--p1, 0)"></span></span><span class="mx-fader"><input type="range" id="mx-f1" min="0" max="100" value="100" aria-label="Deck B volume"></span></div></div>
+      <div class="mx-strip mx-master"><span class="mx-name">Master</span><div class="mx-pair"><span class="mx-meter" aria-hidden="true"><span class="mx-fill" style="--l: var(--l2, 0)"></span><span class="mx-peak" style="--p: var(--p2, 0)"></span></span><span class="mx-fader"><input type="range" id="mx-fm" min="0" max="100" value="100" aria-label="Master volume"></span></div></div>
+    </div>
+    <div class="mx-xwrap" id="mx-xwrap" hidden><span>A</span><input type="range" id="mx-x" min="0" max="100" value="0" aria-label="Crossfader, Deck A to Deck B"><span>B</span></div>
+    <p class="mx-note" id="mx-note"></p>
+  </div>
+</aside>
 <button class="mix-fab" id="mix-fab" type="button" hidden>
   <span class="fab-icon" aria-hidden="true"><svg class="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg><svg class="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></span>
   <span class="fab-text"><span class="fab-label" id="fab-label">Play my mix</span><span class="fab-sub" id="fab-sub"></span></span>

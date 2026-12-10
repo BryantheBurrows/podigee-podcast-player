@@ -156,6 +156,7 @@ function select(ep, { autoplay = false, fromAlert = false } = {}) {
   current = ep
   store.write('current', ep.id)
   document.getElementById('vibe-btn').hidden = false
+  if (typeof mxRender === 'function') setTimeout(mxRender, 0)
   const s = showsById.get(ep.show)
   els.nowLabel.textContent = fromAlert ? 'New episode — press play' : autoplay ? 'Now playing' : 'Ready to play'
   els.nowTitle.textContent = ep.title
@@ -422,6 +423,7 @@ function attachDeck(audio) {
   audio.addEventListener('durationchange', () => { renderMarks(); updateDeck() })
   for (const ev of ['play', 'pause', 'waiting', 'playing', 'canplay', 'emptied', 'ended']) audio.addEventListener(ev, () => { setDeckState(); vizKick() })
   audio.addEventListener('play', () => { if (MP.playing) mixStop() })
+  audio.addEventListener('play', () => { applyPlayerGain(); mxKick() })
   audio.playbackRate = SPEEDS[Number(D.speed.dataset.i || 0)]
   setDeckState(); renderMarks(); updateDeck()
 }
@@ -1517,10 +1519,15 @@ $('mixes').addEventListener('click', (e) => {
 // ---------- The mix player: two decks, crossfading between slices ----------
 const MP = { decks: [new Audio(), new Audio()], d: 0, i: 0, list: [], playing: false, paused: false, fading: false, canFade: false }
 { const probe = new Audio(); probe.volume = 0.5; MP.canFade = Math.abs(probe.volume - 0.5) < 0.01 } // iPhone keeps volume at 1
+MP.base = [1, 1]
+const MX = { master: store.read('mx-master', 1), player: store.read('mx-player', 1), a: 1, b: 1, open: false, manual: false }
+function deckGain(d) { return (d === 0 ? MX.a : MX.b) * MX.master }
+function setBase(el, v) { const d = MP.decks.indexOf(el); if (d < 0) return; MP.base[d] = v; try { el.volume = Math.max(0, Math.min(1, v * deckGain(d))) } catch { /* fixed volume */ } }
 MP.decks.forEach((a) => { a.preload = 'auto'; a.setAttribute('x-webkit-airplay', 'allow'); a.addEventListener('timeupdate', mixTick) })
 function epOf(t) { return episodes.find((e) => e.id === t.ep) }
 function loadDeck(a, t) {
   const ep = epOf(t); if (!ep) return false
+  a.dataset.track = t.id
   if (a.dataset.src !== ep.audio) { a.src = ep.audio; a.dataset.src = ep.audio }
   const seek = () => { try { a.currentTime = t.start } catch { /* not seekable yet */ } }
   if (a.readyState >= 1) seek(); else a.addEventListener('loadedmetadata', seek, { once: true })
@@ -1539,7 +1546,8 @@ function mixPlay(i, list = MIX.tracks, fadeSecs = 3) {
   if (!loadDeck(a, list[MP.i])) { mixNext(); return }
   MP.curId = list[MP.i].id
   const blend = MP.canFade && !prev.paused && fadeSecs > 0
-  a.volume = blend ? 0 : 1
+  setBase(a, blend ? 0 : 1)
+  MX.manual = false
   a.play().catch(() => toast('Tap Play the mix again to start.'))
   if (!prev.paused) {
     if (blend) fade(prev, a, fadeSecs); else prev.pause()
@@ -1557,22 +1565,24 @@ function fade(out, inn, secs = XF) {
   const iv = setInterval(() => {
     const x = Math.min(1, (performance.now() - t0) / (secs * 1000))
     // equal-power curve so the blend doesn't dip
-    inn.volume = Math.sin(x * Math.PI / 2); out.volume = Math.cos(x * Math.PI / 2)
-    if (x >= 1) { clearInterval(iv); out.pause(); out.volume = 1; MP.fading = false }
+    setBase(inn, Math.sin(x * Math.PI / 2)); setBase(out, Math.cos(x * Math.PI / 2))
+    if (x >= 1) { clearInterval(iv); out.pause(); setBase(out, 1); MP.fading = false }
   }, 40)
 }
 function mixTick(e) {
   const a = MP.decks[MP.d]
   if (e.target !== a || !MP.playing) return
   const t = MP.list[MP.i]; if (!t) return
+  if (MX.manual) { if (a.currentTime >= t.end - 0.3) mxCommit(); mixProgress(a.currentTime - t.start); return }
   const lead = MP.canFade && xfOf(t) > 0 ? xfOf(t) : 0.3
   if (a.currentTime >= t.end - lead && !MP.fading) { if (MP.i + 1 < MP.list.length) mixPlay(MP.i + 1, MP.list, xfOf(t)); else mixStop() }
   mixProgress(a.currentTime - t.start)
 }
 function mixNext() { if (MP.i + 1 < MP.list.length) mixPlay(MP.i + 1, MP.list); else mixStop() }
-function mixStop() { MP.decks.forEach((a) => { a.pause(); a.volume = 1 }); MP.playing = false; MP.paused = false; MP.fading = false; renderMixBar(); renderMix() }
+function mixStop() { MP.decks.forEach((a) => { a.pause(); setBase(a, 1) }); MX.manual = false; MP.playing = false; MP.paused = false; MP.fading = false; renderMixBar(); renderMix() }
 function renderMixBar() {
   renderFab()
+  mxRender()
   $('mix-bar').hidden = !MP.playing
   if (!MP.playing) return
   buildMixSegments()
@@ -2307,3 +2317,90 @@ $('dj-drop').addEventListener('click', () => {
 $('dj-next').addEventListener('click', () => { if (MP.i + 1 < MP.list.length) { mixPlay(MP.i + 1, MP.list, xfOf(MP.list[MP.i])); renderDJ() } })
 // keep the booth in step with playback
 MP.decks.forEach((a) => a.addEventListener('playing', () => { if ($('dj-dlg').open) renderDJ() }))
+
+// ---------- Mixer: levels, faders and a crossfader, top-right ----------
+// Levels follow each track's beat map (kick and highs). The broadcasters'
+// audio can't be analysed live in the browser without muting it.
+const MXL = { lvl: [0, 0, 0], peak: [0, 0, 0], hold: [0, 0, 0], raf: 0 }
+function engineMedia() { const app = podigeeApp(); return app && app.player.media }
+function applyPlayerGain() { const m = engineMedia(); if (m && MP.canFade) { try { m.volume = Math.max(0, Math.min(1, MX.player * MX.master)) } catch { /* fixed */ } } }
+function applyDeckGains() { MP.decks.forEach((el, d) => { try { el.volume = Math.max(0, Math.min(1, MP.base[d] * deckGain(d))) } catch { /* fixed */ } }) }
+function levelAt(bytes, t, fallback) {
+  if (bytes) { const v = bytes[Math.floor(t * VIZ_FPS)] || 0; return Math.min(1, Math.max((v >> 4) / 15 * 0.92, (v & 15) / 15 * 0.7) + 0.08) }
+  if (!fallback) return 0
+  const ph = (t * 128 / 60) % 1; return 0.45 + Math.pow(1 - ph, 4) * 0.4 // gentle 128 BPM when there's no beat map yet
+}
+function deckLevel(d) {
+  const el = MP.decks[d]; if (el.paused) return 0
+  const t = MP.list.find((x) => x.id === el.dataset.track); const ep = t && epOf(t)
+  if (ep && ep.beats && !beatCache.has(ep.id)) beatBytes(ep)
+  return levelAt(ep && beatCache.get(ep.id), el.currentTime, true) * MP.base[d]
+}
+function mxFrame() {
+  MXL.raf = 0
+  const mixing = MP.playing
+  let raw
+  if (mixing) { const a = deckLevel(0) * MX.a, b = deckLevel(1) * MX.b; raw = [a, b, Math.min(1, Math.max(a, b) * MX.master)] }
+  else { const m = engineMedia(); const on = m && !m.paused; const p = on ? levelAt(beatMap, position(), true) * MX.player : 0; raw = [p, 0, p * MX.master] }
+  const now = performance.now()
+  raw.forEach((v, i) => {
+    MXL.lvl[i] = v > MXL.lvl[i] ? v : MXL.lvl[i] * 0.88 + v * 0.12 // fast attack, smooth release
+    if (MXL.lvl[i] >= MXL.peak[i]) { MXL.peak[i] = MXL.lvl[i]; MXL.hold[i] = now } else if (now - MXL.hold[i] > 900) MXL.peak[i] = Math.max(0, MXL.peak[i] - 0.015)
+  })
+  const box = $('mixer')
+  box.style.setProperty('--l0', MXL.lvl[0].toFixed(3)); box.style.setProperty('--l1', MXL.lvl[1].toFixed(3)); box.style.setProperty('--l2', MXL.lvl[2].toFixed(3))
+  box.style.setProperty('--p0', MXL.peak[0].toFixed(3)); box.style.setProperty('--p1', MXL.peak[1].toFixed(3)); box.style.setProperty('--p2', MXL.peak[2].toFixed(3))
+  // crossfader follows automatic blends
+  if (mixing && !MX.dragging) { const x = Math.atan2(MP.base[1] * (MP.decks[1].paused ? 0 : 1), MP.base[0] * (MP.decks[0].paused ? 0 : 1)) / (Math.PI / 2); if (Number.isFinite(x)) $('mx-x').value = String(Math.round(x * 100)) }
+  const busy = mixing || isPlaying() || MXL.lvl.some((v) => v > 0.01)
+  if (busy && !document.hidden) MXL.raf = requestAnimationFrame(mxFrame)
+}
+function mxKick() { if (!MXL.raf && !document.hidden) MXL.raf = requestAnimationFrame(mxFrame) }
+function mxRender() {
+  const mixing = MP.playing
+  $('mixer').classList.toggle('mixing', mixing)
+  $('mixer').hidden = IS_TV || !(current || mixing)
+  $('mx-l0').textContent = mixing ? 'Deck A' : 'Player'
+  $('mx-strip-b').hidden = !mixing
+  $('mx-xwrap').hidden = !mixing
+  $('mx-f0').value = String(Math.round((mixing ? MX.a : MX.player) * 100))
+  $('mx-note').textContent = !MP.canFade ? 'Levels follow the beat. On iPhone, set volume with the side buttons — faders work on Android, Mac and PC.' : mixing ? 'Drag the crossfader to blend into the next track yourself.' : 'Levels follow each track’s beat map.'
+  for (const id of ['mx-f0', 'mx-f1', 'mx-fm', 'mx-x']) $(id).disabled = !MP.canFade && id !== 'mx-x'
+  mxKick()
+}
+$('mx-toggle').addEventListener('click', () => {
+  MX.open = !MX.open
+  $('mx-panel').hidden = !MX.open
+  $('mx-toggle').setAttribute('aria-expanded', String(MX.open))
+  mxRender()
+})
+$('mx-f0').addEventListener('input', (e) => { const v = Number(e.target.value) / 100; if (MP.playing) { MX.a = v; applyDeckGains() } else { MX.player = v; store.write('mx-player', v); applyPlayerGain() } mxKick() })
+$('mx-f1').addEventListener('input', (e) => { MX.b = Number(e.target.value) / 100; applyDeckGains(); mxKick() })
+$('mx-fm').addEventListener('input', (e) => { MX.master = Number(e.target.value) / 100; store.write('mx-master', MX.master); applyDeckGains(); applyPlayerGain(); mxKick() })
+$('mx-fm').value = String(Math.round(MX.master * 100))
+// manual crossfade: push towards the other deck to bring in the next track
+function mxCommit() {
+  const cur = MP.d, other = 1 - cur
+  MP.decks[cur].pause(); setBase(MP.decks[cur], 1); setBase(MP.decks[other], 1)
+  MP.d = other; MP.i += 1; MP.curId = MP.list[MP.i]?.id; MX.manual = false
+  mediaSessionFor(MP.list[MP.i]); renderMixBar(); renderMix()
+  if ($('dj-dlg').open) renderDJ()
+}
+$('mx-x').addEventListener('pointerdown', () => { MX.dragging = true })
+window.addEventListener('pointerup', () => { MX.dragging = false })
+$('mx-x').addEventListener('input', (e) => {
+  if (!MP.playing || MP.fading) return
+  const x = Number(e.target.value) / 100
+  const cur = MP.d, other = 1 - cur
+  const frac = cur === 0 ? x : 1 - x // how far towards the other deck
+  const next = MP.list[MP.i + 1]
+  if (frac > 0.02 && !MX.manual) {
+    if (!next) { toast('That’s the last track in the mix'); e.target.value = String(cur === 0 ? 0 : 100); return }
+    loadDeck(MP.decks[other], next); setBase(MP.decks[other], 0); MP.decks[other].play().catch(() => {}); MX.manual = true
+  }
+  if (!MX.manual) return
+  if (!MP.canFade) { if (frac >= 0.5) { setBase(MP.decks[other], 1); mxCommit() } return }
+  setBase(MP.decks[cur], Math.cos(frac * Math.PI / 2)); setBase(MP.decks[other], Math.sin(frac * Math.PI / 2))
+  if (frac >= 0.98) mxCommit()
+  else if (frac < 0.02) { MP.decks[other].pause(); setBase(MP.decks[other], 1); MX.manual = false }
+})
