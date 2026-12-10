@@ -481,6 +481,37 @@
   <form method="dialog"><button class="ch-ok" type="submit">Got it</button></form>
 </dialog>
 
+<div class="tv-link" id="tv-link" hidden>
+  <p class="tl-k">Use your phone as the remote</p>
+  <p class="tl-code" id="tl-code"></p>
+  <p class="tl-s" id="tl-s">On your phone: Play on… → TV with visuals, then type this code.</p>
+  <button class="ch-ok" id="tl-sound" type="button">Press OK to switch on the sound</button>
+</div>
+<div class="tv-bar" id="tv-bar" role="region" aria-label="TV remote" hidden>
+  <span class="tvb-now"><b>On your TV</b><span id="tvb-now">Linking…</span></span>
+  <span class="tvb-btns">
+    <button type="button" data-tv="toggle" aria-label="Play or pause on the TV"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5v15l11-7.5zM18 5h2v14h-2z" fill="currentColor"/></svg></button>
+    <button type="button" data-tv="next" aria-label="Next track on the TV"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14l10-7zM16 5h2.5v14H16z" fill="currentColor"/></svg></button>
+    <button type="button" data-tv="voice" aria-label="Voice: say power, cruise or chill"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <button type="button" data-tv="off" aria-label="Unlink the TV"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+  </span>
+</div>
+<dialog class="cast-help mix-dialog" id="tvl-dlg" aria-labelledby="tvl-title">
+  <form method="dialog" id="tvl-form">
+    <h2 id="tvl-title">Visuals on your TV</h2>
+    <ol class="tvl-steps">
+      <li>On the TV, open its web browser and go to <b id="tvl-url"></b></li>
+      <li>Type the code the TV shows:</li>
+    </ol>
+    <input class="ms-input tvl-code" id="tvl-code" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" aria-label="Code shown on the TV">
+    <p class="ms-label">The TV then plays the music and the visuals; this phone becomes the remote — tap Power, Cruise, Chill, any track or episode, or use your voice.</p>
+    <div class="mm-actions">
+      <button class="setting" type="submit" value="mirror" formnovalidate>Mirror my screen instead</button>
+      <button class="setting" type="submit" value="cancel" formnovalidate>Cancel</button>
+      <button class="ch-ok" type="submit" value="link">Link TV</button>
+    </div>
+  </form>
+</dialog>
 <script src="app.js" type="module"></script>
 </body>
 </html>

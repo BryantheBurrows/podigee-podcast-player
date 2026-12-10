@@ -811,3 +811,19 @@ html.tv .mix-fab { right: 40px; bottom: 40px; }
 .modes { position: relative; z-index: 2; margin: 4px 0 28px; padding: 22px 18px 18px; border-radius: 28px; background: #1f2427; border: 1px solid rgba(247, 243, 234, .08); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); }
 .modes h2 { margin-top: 0; }
 #vibe-btn { display: none !important; }
+
+/* TV link */
+.tv-link { position: fixed; z-index: 80; left: 4vw; bottom: 5vh; max-width: 40vw; padding: 22px 26px; border-radius: 22px; background: rgba(12, 14, 16, .9); border: 1px solid rgba(247, 243, 234, .16); backdrop-filter: blur(12px); transition: transform .4s, opacity .4s; }
+.tv-link .tl-k { margin: 0; font: 700 14px/1 var(--f-data); letter-spacing: .12em; text-transform: uppercase; color: var(--amber); }
+.tv-link .tl-code { margin: 10px 0 6px; font: 800 64px/1 var(--f-data); letter-spacing: .14em; }
+.tv-link .tl-s { margin: 0 0 12px; font-size: 18px; color: rgba(247, 243, 234, .75); }
+.tv-link.small { opacity: 0; transform: translateY(20px); pointer-events: none; }
+.tv-bar { position: fixed; z-index: 70; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 16px; border-radius: 20px; background: #1ed760; color: #06140b; box-shadow: 0 12px 34px rgba(0, 0, 0, .45); }
+.tv-bar .tvb-now { flex: 1; min-width: 0; display: grid; font-size: 13px; }
+.tv-bar .tvb-now b { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+.tv-bar .tvb-now span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.tv-bar .tvb-btns { display: flex; gap: 6px; }
+.tv-bar button { width: 42px; height: 42px; border-radius: 50%; border: 0; background: rgba(6, 20, 11, .14); color: inherit; display: grid; place-items: center; }
+.tv-bar button svg { width: 20px; height: 20px; }
+.tvl-code { font: 800 28px/1 var(--f-data); letter-spacing: .3em; text-transform: uppercase; text-align: center; }
+.tvl-steps { padding-left: 20px; }

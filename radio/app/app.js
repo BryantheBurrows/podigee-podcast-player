@@ -3215,6 +3215,7 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition
 const VOICE = { rec: null, on: false, t: 0, hands: false, paused: false }
 async function setModeTo(kind) { await setMode(kind) }
 function voiceCommand(said) {
+  if (VOICE.route && VOICE.route(said)) return
   const t = said.toLowerCase()
   const heard = $('voice-heard'); heard.textContent = `“${said.trim()}”`; heard.hidden = false; clearTimeout(VOICE.t); VOICE.t = setTimeout(() => { heard.hidden = true }, 2600)
   if (/\b(power|harder|hard|pump|energy|turn it up|go big)\b/.test(t)) return setModeTo('power')
@@ -3239,7 +3240,7 @@ function voiceStart() {
   r.onend = () => {
     if (!VOICE.hands) return
     // keep listening while the player is open and the screen is on
-    if (document.hidden || !MW.open) { VOICE.paused = true; return }
+    if (document.hidden || (!MW.open && !LINK.code)) { VOICE.paused = true; return }
     setTimeout(() => { if (VOICE.hands) try { voiceStart() } catch { VOICE.hands = false; voiceUi(); toast('Tap the mic to listen again') } }, 250)
   }
   r.start()
@@ -3892,8 +3893,8 @@ $('out-tile').addEventListener('click', (e) => {
   const tile = e.currentTarget
   const cast = document.querySelector('.dock .cast-btn')
   const castOk = cast && !cast.dataset.never && castButtons.some((b) => !b.hidden)
-  popMenu(tile, item('mirror', 'TV with visuals (screen mirroring)') + (castOk ? item('tv', 'TV — sound only (Chromecast or AirPlay)') : '') + item('bt', 'Bluetooth, AirPods or speaker'),
-    (k) => (k === 'mirror' ? mirrorHelp() : k === 'tv' ? cast.click() : outputClick({ currentTarget: tile })))
+  popMenu(tile, item('mirror', 'TV with visuals') + (castOk ? item('tv', 'TV — sound only (Chromecast or AirPlay)') : '') + item('bt', 'Bluetooth, AirPods or speaker'),
+    (k) => (k === 'mirror' ? tvLinkDialog() : k === 'tv' ? cast.click() : outputClick({ currentTarget: tile })))
 })
 
 // ---------- Mixer EQ: bass, mid and treble, like a DJ channel EQ ----------
@@ -4123,3 +4124,128 @@ document.querySelector('.mode-cards').addEventListener('click', (e) => { const b
 document.querySelector('.lib-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-libtab]'); if (!b) return; LIB.tab = b.dataset.libtab; LIB.shown = 5; store.write('lib-tab', LIB.tab); renderLib() })
 $('lib-list').addEventListener('click', (e) => { const b = e.target.closest('[data-libplay]'); if (b) playMode(LIB.tab, LIB[LIB.tab][Number(b.dataset.libplay)]) })
 $('lib-more').addEventListener('click', () => { LIB.shown += 15; renderLib() })
+
+// ---------- TV link: the TV's browser plays music and visuals, the phone is the remote ----------
+// Casting and AirPlay carry only sound. Instead, open the site in the TV's own
+// browser: it shows a code; type it on the phone and the two talk through a
+// public relay (ntfy.sh) — the phone sends what to play, the TV plays it with
+// its own visuals and says what's on. Only track/episode ids and commands are sent.
+const RELAY = 'https://ntfy.sh/'
+const LINK = { code: '', es: null, last: '', sentAt: 0, unlocked: false, pending: null }
+const linkTopic = (code, ch) => `afterglowing-${code.toLowerCase()}-${ch}`
+function relaySend(code, ch, msg) { return fetch(RELAY + linkTopic(code, ch), { method: 'POST', body: JSON.stringify(msg) }).catch(() => null) }
+function relayListen(code, ch, onMsg) {
+  const es = new EventSource(RELAY + linkTopic(code, ch) + '/sse')
+  es.onmessage = (e) => { try { const d = JSON.parse(e.data); if (d.event && d.event !== 'message') return; onMsg(JSON.parse(d.message)) } catch { /* not ours */ } }
+  return es
+}
+const trackById = (id) => allTracks().find((t) => t.id === id)
+
+if (IS_TV && !isReceiver) {
+  // ----- TV side -----
+  const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  let code = store.read('tv-code', '')
+  if (!/^[A-Z2-9]{6}$/.test(code)) { code = Array.from(crypto.getRandomValues(new Uint8Array(6)), (v) => ABC[v % ABC.length]).join(''); store.write('tv-code', code) }
+  LINK.code = code
+  $('tl-code').textContent = code; $('tv-link').hidden = false
+  const unlock = () => {
+    if (LINK.unlocked) return
+    LINK.unlocked = true; $('tl-sound').hidden = true
+    for (const a of MP.decks) { a.muted = true; a.play().then(() => { a.pause(); a.muted = false; a.dataset.unlocked = '1' }).catch(() => { a.muted = false }) }
+    if (LINK.pending) { const m = LINK.pending; LINK.pending = null; tvRun(m) }
+  }
+  $('tl-sound').addEventListener('click', unlock)
+  document.addEventListener('keydown', unlock, { once: true }); document.addEventListener('pointerdown', unlock, { once: true })
+  setTimeout(() => $('tl-sound').focus({ preventScroll: true }), 800)
+  const status = () => {
+    const mix = MP.playing, t = mix ? MP.list[MP.i] : null
+    const now = mix ? `${MODE_NAMES[MODE.on] || 'Mix'} · ${t ? cleanTitle(t) : ''}` : current ? `${current.title}${segs.kind === 'track' && segs.list?.[segs.i] ? ` · ${segs.list[segs.i].title}` : ''}` : 'Ready'
+    const playing = mix ? !MP.paused : isPlaying()
+    const st = JSON.stringify({ now, playing, mode: mix ? MODE.on : null })
+    if (st === LINK.last || performance.now() - LINK.sentAt < 1500) return
+    LINK.last = st; LINK.sentAt = performance.now(); relaySend(code, 'st', JSON.parse(st))
+  }
+  setInterval(status, 2000)
+  function tvRun(m) {
+    if (!LINK.unlocked && ['mode', 'track', 'ep'].includes(m.t)) { LINK.pending = m; $('tl-s').textContent = 'Your phone sent something to play — press OK on the remote to switch on the sound.'; return }
+    if (m.t === 'hello') { LINK.last = ''; $('tl-s').textContent = 'Phone linked. Pick something on your phone.'; setTimeout(() => { $('tv-link').classList.add('small') }, 4000); status(); return }
+    if (m.t === 'mode' || m.t === 'track') {
+      const go = () => { const tr = m.id ? trackById(m.id) : null; if (MP.playing && MODE.on && !tr) setMode(m.kind); else playMode(m.kind, tr) }
+      if (!LIB.ready && !LIB[m.kind].length) { $('tl-s').textContent = 'Sorting tracks on the TV — starting in a moment…'; const iv = setInterval(() => { if (LIB[m.kind].length) { clearInterval(iv); go() } }, 1000) } else go()
+    } else if (m.t === 'ep') {
+      const ep = episodes.find((x) => x.id === m.id); if (!ep) return
+      if (MP.playing) { mixStop(); closeMixWindow() }
+      if (m.at) positions[ep.id] = { t: m.at, d: ep.duration || 0 }
+      select(ep, { autoplay: true }); setTimeout(openStage, 600)
+    } else if (m.t === 'toggle') { if (MP.playing) $('mw-toggle').click(); else togglePlay() }
+    else if (m.t === 'next') { if (MP.playing) mixNext(); else D.next.click() }
+    else if (m.t === 'prev') { if (MP.playing) mixPlay(Math.max(0, MP.i - 1), MP.list); else D.prev.click() }
+    setTimeout(status, 1200)
+  }
+  relayListen(code, 'cmd', tvRun)
+  window.tvLinkDialog = () => toast('This is the TV — link it from your phone with the code shown here')
+} else {
+  // ----- phone side -----
+  const bar = $('tv-bar')
+  function linkStart(code) {
+    LINK.code = code; store.write('tv-link', code)
+    LINK.es?.close()
+    LINK.es = relayListen(code, 'st', (m) => {
+      $('tvb-now').textContent = m.now || 'Linked'; bar.classList.toggle('paused', !m.playing); LINK.heard = true
+      bar.querySelector('[data-tv=toggle]').innerHTML = m.playing ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>'
+    })
+    bar.hidden = false; $('tvb-now').textContent = 'Linking…'; LINK.heard = false
+    relaySend(code, 'cmd', { t: 'hello' })
+    setTimeout(() => { if (!LINK.heard && LINK.code === code) $('tvb-now').textContent = 'No answer yet — is the site open on the TV with this code?' }, 9000)
+  }
+  function linkStop() { LINK.es?.close(); LINK.es = null; LINK.code = ''; store.write('tv-link', ''); bar.hidden = true; toast('TV unlinked — playing here again') }
+  window.tvLinkDialog = function tvLinkDialog() {
+    const d = $('tvl-dlg')
+    $('tvl-url').textContent = `${location.host}${location.pathname.replace(/index\.html$/, '')}tv`
+    $('tvl-code').value = LINK.code || ''
+    d.returnValue = ''; d.showModal(); setTimeout(() => $('tvl-code').focus(), 50)
+    d.onclose = () => {
+      if (d.returnValue === 'mirror') { mirrorHelp(); return }
+      if (d.returnValue !== 'link') return
+      const c = $('tvl-code').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')
+      if (!/^[A-Z2-9]{6}$/.test(c)) { toast('The code is the 6 letters and numbers shown on the TV'); return }
+      linkStart(c); toast('Linking to the TV…')
+    }
+  }
+  const send = (m) => { if (LINK.code) relaySend(LINK.code, 'cmd', m) }
+  // while linked, playing anything goes to the TV instead
+  document.addEventListener('click', (e) => {
+    if (!LINK.code) return
+    const mode = e.target.closest('.mode-card[data-mode]'), lib = e.target.closest('[data-libplay]'), ep = e.target.closest('[data-play]'), mw = e.target.closest('#mw-power, #mw-cruise, #mw-chill')
+    if (!mode && !lib && !ep && !mw) return
+    e.preventDefault(); e.stopPropagation()
+    if (mode) send({ t: 'mode', kind: mode.dataset.mode })
+    else if (mw) send({ t: 'mode', kind: mw.id.slice(3) })
+    else if (lib) send({ t: 'track', kind: LIB.tab, id: LIB[LIB.tab][Number(lib.dataset.libplay)]?.id })
+    else if (ep) send({ t: 'ep', id: ep.dataset.play, at: positions[ep.dataset.play]?.t || 0 })
+    toast('Sent to the TV')
+  }, true)
+  bar.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tv]'); if (!b) return
+    const k = b.dataset.tv
+    if (k === 'off') linkStop()
+    else if (k === 'voice') voiceListen()
+    else send({ t: k })
+  })
+  // voice commands steer the TV while linked
+  const localVoice = voiceCommand
+  window.__voiceLocal = localVoice
+  VOICE.route = (said) => {
+    if (!LINK.code) return false
+    const t = said.toLowerCase()
+    const kind = /\b(power|harder|hard|pump|energy)\b/.test(t) ? 'power' : /\b(cruise|cruising|crews|middle|steady|groove)\b/.test(t) ? 'cruise' : /\b(chill|chilled|cool|calm|relax|slow)\b/.test(t) ? 'chill' : null
+    if (kind) send({ t: 'mode', kind })
+    else if (/\b(next|skip)\b/.test(t)) send({ t: 'next' })
+    else if (/\b(back|previous)\b/.test(t)) send({ t: 'prev' })
+    else if (/\b(pause|stop|play|resume)\b/.test(t)) send({ t: 'toggle' })
+    const heard = $('voice-heard'); heard.textContent = `“${said.trim()}” → TV`; heard.hidden = false; setTimeout(() => { heard.hidden = true }, 2600)
+    toast(`TV: “${said.trim()}”`)
+    return true
+  }
+  if (/^[A-Z2-9]{6}$/.test(store.read('tv-link', ''))) linkStart(store.read('tv-link', ''))
+}
