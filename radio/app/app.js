@@ -3,7 +3,7 @@
 // lists the episodes and plays them in the Podigee player.
 
 const NEW_WITHIN_DAYS = 14
-const PAGE = 30
+const PAGE = 10
 const PLAYER_THEME = 'afterglow'
 const FALLBACK_COLORS = { gdjb: '#f05a28', vonyc: '#22b3b5', 'pure-trance': '#f7b733', resonation: '#b9a6f2', asot: '#22b3b5', abgt: '#f05a28', fsoe: '#f7b733' }
 const colorOf = (s) => (s && /^#[0-9a-f]{3,8}$/i.test(s.color || '') ? s.color : FALLBACK_COLORS[s?.id] || '#f05a28')
@@ -1525,7 +1525,7 @@ function renderMix() {
     return `<li class="mix-item${MP.playing && MP.list === MIX.tracks && MP.i === n ? ' on' : ''}">
       <span class="mi-n">${n + 1}</span>
       <span class="mi-main"><span class="ct">${t.approx ? '≈ ' : ''}${esc(t.title)}</span><span class="cm">${t.ext ? `Your track · ${esc(t.ext.genre || 'preview')} · beat ${esc(t.bed?.mode || 'subtle')}` : `${esc(s?.name || '')} · ${esc(fmtTime(t.start))}`}${t.ext ? ' · 0:30 preview' : `–${esc(fmtTime(t.end))}`} ${bpmTag(f)}</span>${tagChips(t)}</span>
-      <span class="mi-acts"><button class="del" type="button" data-mixdel="${n}" aria-label="Remove ${esc(t.title)} from the mix">Remove</button><button class="del never" type="button" data-never="${n}" aria-haspopup="true" aria-label="Never add tracks like ${esc(t.title)}">Never</button><button class="del spot" type="button" data-spot="${n}" aria-label="Add ${esc(t.title)} to Spotify">Spotify</button></span>
+      <button class="mi-more" type="button" data-trk="${n}" aria-haspopup="true" aria-label="Options for ${esc(t.title)}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg></button>
     </li>`
   }).join('') || '<li class="mix-empty">Add tracks with the Mix me up button while you listen.</li>'
   const n = MIX.tracks.length
@@ -1560,16 +1560,22 @@ $('mixes').addEventListener('click', (e) => {
 })
 
 // ---------- The mix player: two decks, crossfading between slices ----------
+const EQ = { ac: null, low: null, mid: null, high: null, on: false, routed: new Map(), hosts: new Map(), g: store.read('eq', { b: 0, m: 0, t: 0 }), warned: new Set() }
 const MP = { decks: [new Audio(), new Audio()], d: 0, i: 0, list: [], playing: false, paused: false, fading: false, canFade: false }
 { const probe = new Audio(); probe.volume = 0.5; MP.canFade = Math.abs(probe.volume - 0.5) < 0.01 } // iPhone keeps volume at 1
 MP.base = [1, 1]
 const MX = { master: store.read('mx-master', 1), player: store.read('mx-player', 1), a: 1, b: 1, open: false, manual: false }
 function deckGain(d) { return (d === 0 ? MX.a : MX.b) * MX.master }
-function setBase(el, v) { const d = MP.decks.indexOf(el); if (d < 0) return; MP.base[d] = v; try { el.volume = Math.max(0, Math.min(1, v * deckGain(d))) } catch { /* fixed volume */ } }
+function setBase(el, v) { const d = MP.decks.indexOf(el); if (d < 0) return; MP.base[d] = v; deckOut(d) }
+function deckOut(d) {
+  const el = MP.decks[d], g = Math.max(0, Math.min(1, MP.base[d] * deckGain(d))), r = EQ.routed.get(el)
+  if (r) { try { el.volume = 1 } catch { /* fixed */ } r.gain.gain.value = g } else { try { el.volume = g } catch { /* fixed volume */ } }
+}
 MP.decks.forEach((a) => { a.preload = 'auto'; a.setAttribute('x-webkit-airplay', 'allow'); a.addEventListener('timeupdate', mixTick) })
 function epOf(t) { return t.ext ? { id: t.id, audio: t.ext.src, title: t.epTitle } : episodes.find((e) => e.id === t.ep) }
 function loadDeck(a, t) {
   const ep = epOf(t); if (!ep) return false
+  if (!eqAllows(a, ep.audio)) return false
   a.dataset.track = t.id
   if (a.dataset.src !== ep.audio) { a.src = ep.audio; a.dataset.src = ep.audio }
   const seek = () => { try { a.currentTime = t.start } catch { /* not seekable yet */ } }
@@ -2390,7 +2396,7 @@ MP.decks.forEach((a) => a.addEventListener('playing', () => { if ($('dj-dlg').op
 const MXL = { lvl: [0, 0, 0], peak: [0, 0, 0], hold: [0, 0, 0], raf: 0 }
 function engineMedia() { const app = podigeeApp(); return app && app.player.media }
 function applyPlayerGain() { const m = engineMedia(); if (m && MP.canFade) { try { m.volume = Math.max(0, Math.min(1, MX.player * MX.master)) } catch { /* fixed */ } } }
-function applyDeckGains() { MP.decks.forEach((el, d) => { try { el.volume = Math.max(0, Math.min(1, MP.base[d] * deckGain(d))) } catch { /* fixed */ } }) }
+function applyDeckGains() { MP.decks.forEach((el, d) => deckOut(d)) }
 function levelAt(bytes, t, fallback) {
   if (bytes) { const v = bytes[Math.floor(t * VIZ_FPS)] || 0; return Math.min(1, Math.max((v >> 4) / 15 * 0.92, (v & 15) / 15 * 0.7) + 0.08) }
   if (!fallback) return 0
@@ -2709,9 +2715,11 @@ $('mix-bar').addEventListener('click', (e) => { if (!e.target.closest('button'))
 function mwPlMenu() {
   const t = (MP.list.length ? MP.list : MIX.tracks)[MP.i] || MIX.tracks[0]; if (!t) return
   const m = $('mw-pl-menu')
-  m.innerHTML = `<p class="om-title">Add “${esc(t.title.split(' - ').pop().slice(0, 40))}” to</p>` +
+  m.innerHTML = (MIX.saved.length ? `<p class="om-title">Add “${esc(t.title.split(' - ').pop().slice(0, 40))}” to a playlist</p>` : '') +
     MIX.saved.map((p, n) => `<button type="button" role="menuitem" data-addpl="${n}">${esc(p.name)} <span class="cm">· ${p.tracks.length}</span></button>`).join('') +
-    `<button type="button" role="menuitem" data-likethis="1">More like this → new playlist</button>` +
+    `<p class="om-title">This track</p><button type="button" role="menuitem" data-likethis="1">More like this → new playlist</button>` +
+    `<button type="button" role="menuitem" data-mwnever="1">Never this style…</button>` +
+    `<button type="button" role="menuitem" data-mwsave="1">Save the mix to this device…</button>` +
     `<button type="button" role="menuitem" data-spotify="1">Add this track to Spotify</button>` +
     `<button type="button" role="menuitem" data-spotifymix="1">Save the whole mix to Spotify</button>` +
     `<form class="pl-new" id="pl-new"><input class="ms-input" id="pl-new-name" type="text" maxlength="60" placeholder="New playlist name" aria-label="New playlist name"><button class="ch-ok" type="submit">Create</button></form>`
@@ -2723,6 +2731,8 @@ function mwPlMenu() {
 $('mw-addpl').addEventListener('click', () => { if ($('mw-pl-menu').hidden) mwPlMenu(); else $('mw-pl-menu').hidden = true })
 $('mw-pl-menu').addEventListener('click', (e) => {
   const cur = (MP.list.length ? MP.list : MIX.tracks)[MP.playing ? MP.i : 0]
+  if (e.target.closest('[data-mwnever]')) { $('mw-pl-menu').hidden = true; if (cur) neverMenu(cur, $('mw-addpl')); return }
+  if (e.target.closest('[data-mwsave]')) { $('mw-pl-menu').hidden = true; $('mw-save').click(); return }
   if (e.target.closest('[data-likethis]')) { $('mw-pl-menu').hidden = true; if (cur) likeThis(cur); return }
   if (e.target.closest('[data-spotify]')) { $('mw-pl-menu').hidden = true; if (cur) spotifyAdd([cur]); return }
   if (e.target.closest('[data-spotifymix]')) { $('mw-pl-menu').hidden = true; spotifyAdd((MP.list.length ? MP.list : MIX.tracks).slice(), MW.meta?.name || 'My mix'); return }
@@ -3503,6 +3513,7 @@ async function planTransition(A, B) {
 }
 function loadDeckAt(a, t, pos) {
   const ep = epOf(t); if (!ep) return false
+  if (!eqAllows(a, ep.audio)) return false
   a.dataset.track = t.id
   if (a.dataset.src !== ep.audio) { a.src = ep.audio; a.dataset.src = ep.audio }
   const seek = () => { try { a.currentTime = Math.max(0, pos) } catch { /* not seekable yet */ } }
@@ -3846,3 +3857,147 @@ $('mw-spotify').addEventListener('click', (e) => {
   m.querySelector('button')?.focus()
 })
 $('mw-pl-menu').addEventListener('click', (e) => { if (e.target.closest('[data-spotreset]')) { $('mw-pl-menu').hidden = true; spotDialog({ ids: [], mixName: '' }) } })
+
+// ---------- Simpler controls: menus instead of rows of buttons ----------
+// mix window: Never and Save live in the More menu now
+$('mw-never').hidden = true; $('mw-save').hidden = true
+function popMenu(anchor, html, onPick) {
+  const m = $('mm-menu')
+  if (!m.hidden && m.dataset.for === anchor.id + (anchor.dataset.trk || '')) { m.hidden = true; return }
+  m.dataset.for = anchor.id + (anchor.dataset.trk || '')
+  m.innerHTML = html; m.hidden = false
+  const r = anchor.getBoundingClientRect()
+  const top = r.bottom + 8 + m.offsetHeight > innerHeight ? r.top - m.offsetHeight - 8 : r.bottom + 8
+  m.style.top = `${Math.max(12, top)}px`; m.style.left = `${Math.max(12, Math.min(innerWidth - m.offsetWidth - 12, r.left))}px`
+  m.onclick = (e) => { const b = e.target.closest('[data-pick]'); if (!b) return; m.hidden = true; onPick(b.dataset.pick, b) }
+  m.querySelector('button')?.focus()
+}
+document.addEventListener('pointerdown', (e) => { const m = $('mm-menu'); if (!m.hidden && !m.contains(e.target) && !e.target.closest('.mm-btn, .mi-more, #out-tile')) m.hidden = true })
+const item = (k, label) => `<button type="button" role="menuitem" data-pick="${k}">${label}</button>`
+$('mix-addmenu').addEventListener('click', (e) => popMenu(e.currentTarget,
+  item('more', 'More like these — from the radio shows') + item('find', 'Search any track…'),
+  (k) => (k === 'more' ? $('mix-more').click() : document.querySelector('.find-open').click())))
+$('mix-savemenu').addEventListener('click', (e) => popMenu(e.currentTarget,
+  item('create', MIX.tracks.length >= 5 ? 'Name it &amp; build the mix…' : 'Build a full mix from these…') + item('save', 'Save to Your mixes') + item('share', 'Share a link…') + item('spotify', 'Save to Spotify'),
+  (k) => ({ create: () => $('mix-create').click(), save: () => $('mix-save').click(), share: () => $('mix-share').click(), spotify: () => $('mix-spotify').click() })[k]()))
+$('mix-list').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-trk]'); if (!b) return
+  const n = Number(b.dataset.trk), t = MIX.tracks[n]; if (!t) return
+  popMenu(b, item('spot', 'Add to Spotify') + item('like', 'More like this') + item('never', 'Never this style…') + item('del', 'Remove from the mix'),
+    (k) => {
+      if (k === 'spot') spotifyAdd([t])
+      else if (k === 'like') likeThis(t)
+      else if (k === 'never') neverMenu(t, b)
+      else { MIX.tracks.splice(n, 1); saveMix(); renderMix() }
+    })
+})
+// Cast and Bluetooth: one "Play on…" tile
+$('out-tile').addEventListener('click', (e) => {
+  const tile = e.currentTarget
+  const cast = document.querySelector('.dock .cast-btn')
+  const castOk = cast && !cast.dataset.never && castButtons.some((b) => !b.hidden)
+  popMenu(tile, (castOk ? item('tv', 'TV — Chromecast or AirPlay') : '') + item('bt', 'Bluetooth, AirPods or speaker'),
+    (k) => (k === 'tv' ? cast.click() : outputClick({ currentTarget: tile })))
+})
+
+// ---------- Mixer EQ: bass, mid and treble, like a DJ channel EQ ----------
+// Web Audio filters on the mix decks: a low shelf at 180 Hz, a bell at 1.2 kHz and
+// a high shelf at 5 kHz. Fully down is a kill (−26 dB), fully up is +6 dB.
+// Browsers only let a page process audio whose server allows it (CORS), so the
+// EQ checks each show's server first; while it's on, tracks from a show that
+// doesn't allow it are skipped rather than played silently.
+const hostOf = (u) => { try { return new URL(u, location.href).host } catch { return '' } }
+async function corsOK(url) {
+  const h = hostOf(url); if (!h) return false
+  if (h === location.host) return true
+  if (EQ.hosts.has(h)) return EQ.hosts.get(h)
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 9000)
+  let ok = false
+  try { const r = await fetch(url, { mode: 'cors', signal: ctl.signal, cache: 'no-store' }); ok = r.ok || r.status === 206; ctl.abort() } catch { ok = false }
+  clearTimeout(tm); EQ.hosts.set(h, ok); return ok
+}
+function eqAllows(a, url) {
+  if (!EQ.routed.has(a)) {
+    if (EQ.on && (hostOf(url) === location.host || EQ.hosts.get(hostOf(url)) === true)) { a.crossOrigin = 'anonymous'; queueMicrotask(() => eqRoute(a)) } else a.removeAttribute('crossorigin')
+    return true
+  }
+  const ok = hostOf(url) === location.host || EQ.hosts.get(hostOf(url)) === true
+  if (ok) { a.crossOrigin = 'anonymous'; return true }
+  if (!EQ.hosts.has(hostOf(url))) corsOK(url)
+  const show = episodes.find((e) => e.audio === url)?.show
+  const name = showsById.get(show)?.name || hostOf(url)
+  if (!EQ.warned.has(name)) { EQ.warned.add(name); toast(`Skipped ${name} while EQ is on — its server doesn’t allow EQ. Reload the page to hear it again.`) }
+  return false
+}
+const dB = (v) => (v < 0 ? v * 26 : v * 6) // -1..1 → -26..+6 dB
+function eqApply() {
+  for (const [k, id] of [['b', 'eq-b'], ['m', 'eq-m'], ['t', 'eq-t']]) { $(id).value = String(Math.round(EQ.g[k] * 100)); $(`${id}v`).textContent = EQ.g[k] <= -0.99 ? 'kill' : `${EQ.g[k] > 0 ? '+' : ''}${dB(EQ.g[k]).toFixed(0)} dB` }
+  if (!EQ.low) return
+  EQ.low.gain.value = dB(EQ.g.b); EQ.mid.gain.value = dB(EQ.g.m); EQ.high.gain.value = dB(EQ.g.t)
+}
+function eqGraph() {
+  if (EQ.ac) return true
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false
+  const ac = new AC()
+  EQ.low = ac.createBiquadFilter(); EQ.low.type = 'lowshelf'; EQ.low.frequency.value = 180
+  EQ.mid = ac.createBiquadFilter(); EQ.mid.type = 'peaking'; EQ.mid.frequency.value = 1200; EQ.mid.Q.value = 0.8
+  EQ.high = ac.createBiquadFilter(); EQ.high.type = 'highshelf'; EQ.high.frequency.value = 5000
+  EQ.low.connect(EQ.mid); EQ.mid.connect(EQ.high); EQ.high.connect(ac.destination)
+  EQ.ac = ac; eqApply(); return true
+}
+async function eqRoute(a) {
+  if (EQ.routed.has(a)) return true
+  const url = a.currentSrc || a.src
+  if (url && !(await corsOK(url))) return false
+  try {
+    if (url && a.crossOrigin !== 'anonymous') {
+      // reload this source in CORS mode, keeping its place
+      const at = a.currentTime, wasPlaying = !a.paused
+      a.crossOrigin = 'anonymous'; a.src = url
+      await new Promise((res) => { a.addEventListener('loadedmetadata', res, { once: true }); setTimeout(res, 6000) })
+      try { a.currentTime = at } catch { /* */ }
+      if (wasPlaying) a.play().catch(() => {})
+    } else a.crossOrigin = 'anonymous'
+    const src = EQ.ac.createMediaElementSource(a), gain = EQ.ac.createGain()
+    src.connect(gain); gain.connect(EQ.low)
+    EQ.routed.set(a, { src, gain })
+    deckOut(MP.decks.indexOf(a))
+    return true
+  } catch (e) { console.warn('EQ routing failed', e); return false }
+}
+async function eqEngage() {
+  if (EQ.on) return
+  if (!eqGraph()) { $('eq-note').textContent = 'This browser can’t do EQ.'; return }
+  EQ.on = true
+  if (EQ.ac.state === 'suspended') EQ.ac.resume().catch(() => {})
+  // check every show's server once
+  const urls = [...new Map(episodes.map((e) => [hostOf(e.audio), e.audio])).values()]
+  $('eq-note').textContent = 'Checking which shows allow EQ…'
+  await Promise.all(urls.map(corsOK))
+  const okShows = [...new Set(episodes.filter((e) => EQ.hosts.get(hostOf(e.audio))).map((e) => showsById.get(e.show)?.name).filter(Boolean))]
+  const noShows = [...new Set(episodes.filter((e) => !EQ.hosts.get(hostOf(e.audio))).map((e) => showsById.get(e.show)?.name).filter(Boolean))]
+  const playing = MP.decks.filter((a) => a.src)
+  for (const a of MP.decks) await eqRoute(a)
+  const live = MP.decks.some((a) => EQ.routed.has(a)) || !playing.length
+  $('eq-note').textContent = !okShows.length ? 'None of the shows’ servers allow EQ, so it can’t change the sound — sorry.'
+    : `EQ works on your mix for ${okShows.join(', ')}.${noShows.length ? ` Not for ${noShows.join(', ')} (their servers don’t allow it).` : ''}${live ? '' : ' Start your mix to hear it.'}`
+  if (!MP.playing) $('eq-note').textContent += ' EQ applies to the mix player, not single episodes.'
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent)) $('eq-note').textContent += ' On iPhone, if the music stops when the screen locks, set EQ to Flat and reload.'
+}
+for (const [k, id] of [['b', 'eq-b'], ['m', 'eq-m'], ['t', 'eq-t']]) {
+  $(id).addEventListener('input', (e) => { EQ.g[k] = Number(e.target.value) / 100; if (Math.abs(EQ.g[k]) < 0.04) EQ.g[k] = 0; store.write('eq', EQ.g); eqApply(); eqEngage() })
+  $(id).addEventListener('dblclick', () => { EQ.g[k] = 0; store.write('eq', EQ.g); eqApply() })
+}
+$('eq-flat').addEventListener('click', () => { EQ.g = { b: 0, m: 0, t: 0 }; store.write('eq', EQ.g); eqApply() })
+eqApply()
+// starting the mix with a saved EQ that isn't flat turns it on
+document.addEventListener('click', (e) => { if ((EQ.g.b || EQ.g.m || EQ.g.t) && !EQ.on && e.target.closest('#mix-play, #mix-fab, #mb-toggle, [data-mixload]')) setTimeout(eqEngage, 300) }, true)
+
+// The floating "Play my mix" button steps aside while Mix Me Up's own Play button is on screen
+{
+  let inView = false
+  const fab = $('mix-fab')
+  new IntersectionObserver((es) => { inView = es.some((e) => e.isIntersecting); fab.classList.toggle('tucked', inView) }, { threshold: 0.4 }).observe($('mix-play'))
+}
+// the "warm-up → peak → cool-down" explainer only while the mix is empty
+new MutationObserver(() => { const sub = document.querySelector('#mix-section .crate-sub'); if (sub) sub.hidden = MIX.tracks.length > 0 }).observe($('mix-list'), { childList: true })

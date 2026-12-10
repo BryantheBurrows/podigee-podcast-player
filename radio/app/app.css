@@ -755,3 +755,22 @@ html.tv .mix-fab { right: 40px; bottom: 40px; }
 .spot-setting { display: inline-flex; align-items: center; gap: 6px; }
 .spot-setting svg { width: 18px; height: 18px; }
 .del.spot { color: #1ed760; }
+
+/* simpler controls */
+.dock .cast-btn, .settings .bt-btn { display: none !important; }
+.mix-hidden { display: none !important; }
+.mm-menu { position: fixed; z-index: 60; min-width: 230px; max-width: calc(100vw - 24px); }
+.mi-more { align-self: center; width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(247, 243, 234, .16); background: rgba(247, 243, 234, .06); color: var(--ink); display: grid; place-items: center; }
+.mi-more svg { width: 18px; height: 18px; }
+.mm-btn { font-weight: 700; }
+
+/* EQ */
+.mx-eq { display: grid; grid-template-columns: repeat(3, 1fr) auto; align-items: end; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(247, 243, 234, .12); }
+.eq-band { display: grid; justify-items: center; gap: 4px; }
+.eq-band input { writing-mode: vertical-lr; direction: rtl; width: 34px; height: 110px; accent-color: var(--amber); }
+.eq-band label { font: 700 11px/1 var(--f-data); letter-spacing: .08em; text-transform: uppercase; }
+.eq-band output { font: 600 11px/1 var(--f-data); color: rgba(247, 243, 234, .65); font-variant-numeric: tabular-nums; }
+.eq-flat { align-self: center; }
+.eq-note:empty { display: none; }
+.mix-fab.tucked { opacity: 0; transform: translateY(24px) scale(.96); pointer-events: none; }
+.mix-fab { transition: opacity .25s, transform .25s; }

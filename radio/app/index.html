@@ -82,11 +82,12 @@
         <div class="dock" role="group" aria-label="Actions">
           <button class="tile" id="save-id" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fillable" d="M6.5 3.5h11a1 1 0 0 1 1 1v16l-6.5-4.2-6.5 4.2v-16a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path class="plus" d="M12 7.5v6M9 10.5h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span id="save-label">Save the ID</span></button>
           <button class="tile" id="mix-add" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5l8 10h5M3 17h5l2.5-3.1M13.5 10.1 16 7h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M18.5 4.5 21 7l-2.5 2.5M18.5 14.5 21 17l-2.5 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Mix me up</span></button>
-          <button class="tile spot-tile" id="spot-add" type="button" aria-label="Add this track to Spotify"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor" opacity=".18"/><path d="M6.8 9.4c3.6-1.1 7.6-.8 10.6.9M7.5 12.4c3-.8 6.3-.5 8.8.8M8.2 15.2c2.4-.6 4.9-.4 6.9.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Spotify</span></button>
           <button class="tile" id="open-stage" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M9 15v-3M12 15V9M15 15v-5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Stage view</span></button>
+          <button class="tile" id="out-tile" type="button" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="13" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 17h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="17.5" y="8" width="4" height="12" rx="1.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="19.5" cy="16.5" r="1" fill="currentColor"/></svg><span>Play on…</span></button>
           <button class="tile cast-btn" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18a3 3 0 0 1 3 3M3 14a7 7 0 0 1 7 7M3 10a11 11 0 0 1 11 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 7V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="cast-label">Cast to device</span></button>
         </div>
         <div class="settings" role="group" aria-label="Player settings">
+<button class="setting spot-setting" id="spot-add" type="button" aria-label="Add this track to Spotify"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor" opacity=".18"/><path d="M6.8 9.4c3.6-1.1 7.6-.8 10.6.9M7.5 12.4c3-.8 6.3-.5 8.8.8M8.2 15.2c2.4-.6 4.9-.4 6.9.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Spotify</button>
           <button class="setting" id="speed" type="button" aria-label="Playback speed">1×</button>
           <button class="setting switch" id="viz" type="button" role="switch" aria-checked="true"><span class="knobs" aria-hidden="true"></span>Beat visuals</button>
           <button class="setting bt-btn" type="button" aria-haspopup="true" aria-label="Play through Bluetooth or another speaker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7.5l10 9-5 4.5V3l5 4.5-10 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Bluetooth</button>
@@ -106,19 +107,6 @@
     <nav class="filters" aria-label="Shows">
       <div id="chips" class="chips" role="group"></div>
     </nav>
-
-    <section aria-labelledby="list-heading">
-      <h2 id="list-heading" class="section-title">Latest episodes</h2>
-      <p id="empty" class="empty" hidden></p>
-      <ol id="episodes" class="episodes"></ol>
-      <button id="more" class="pill more" type="button" hidden>Show more</button>
-    </section>
-
-    <section aria-labelledby="crate-heading" class="crate" id="crate-section" hidden>
-      <h2 id="crate-heading" class="section-title">Your Crate</h2>
-      <p class="crate-sub">IDs you saved for later. Tap one to drop back in at that moment.</p>
-      <ol class="crate-list" id="crate"></ol>
-    </section>
 
     <section aria-labelledby="mix-heading" class="mixup" id="mix-section" hidden>
       <div class="mix-head">
@@ -142,18 +130,36 @@
       <div class="mix-actions">
         <button class="mix-play" id="mix-play" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg>Play the mix</button>
         <button class="dj-open" id="dj-open" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="12" r="1.4" fill="currentColor"/><path d="M16 5v14M20 8v8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>I’m the DJ now</button>
+        <button class="setting mm-btn" id="mix-addmenu" type="button" aria-haspopup="true">+ Add tracks</button>
+        <button class="setting mm-btn" id="mix-savemenu" type="button" aria-haspopup="true">Save &amp; share</button>
+        <span class="mix-hidden" hidden>
         <button class="setting spot-setting" id="mix-spotify" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor" opacity=".18"/><path d="M6.8 9.4c3.6-1.1 7.6-.8 10.6.9M7.5 12.4c3-.8 6.3-.5 8.8.8M8.2 15.2c2.4-.6 4.9-.4 6.9.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg> Save mix to Spotify</button>
         <button class="setting" id="mix-more" type="button">More like these</button>
         <button class="setting" id="mix-save" type="button">Save mix</button>
         <button class="setting find-open" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Add any track</button>
         <button class="setting" id="mix-share" type="button">Share</button>
         <button class="setting" id="mix-clear" type="button">Clear</button>
+        </span>
       </div>
       <div id="mixes-wrap" hidden>
         <h3 class="mix-subhead">Your mixes</h3>
         <ol class="crate-list" id="mixes"></ol>
       </div>
     </section>
+
+    <section aria-labelledby="list-heading">
+      <h2 id="list-heading" class="section-title">Latest episodes</h2>
+      <p id="empty" class="empty" hidden></p>
+      <ol id="episodes" class="episodes"></ol>
+      <button id="more" class="pill more" type="button" hidden>Show more</button>
+    </section>
+
+    <section aria-labelledby="crate-heading" class="crate" id="crate-section" hidden>
+      <h2 id="crate-heading" class="section-title">Your Crate</h2>
+      <p class="crate-sub">IDs you saved for later. Tap one to drop back in at that moment.</p>
+      <ol class="crate-list" id="crate"></ol>
+    </section>
+
 
     <section aria-labelledby="also-heading" class="also">
       <h2 id="also-heading" class="section-title">Also on air</h2>
@@ -222,6 +228,13 @@
       <div class="mx-strip" id="mx-strip-b" hidden><span class="mx-name">Deck B</span><div class="mx-pair"><span class="mx-meter" aria-hidden="true"><span class="mx-fill" style="--l: var(--l1, 0)"></span><span class="mx-peak" style="--p: var(--p1, 0)"></span></span><span class="mx-fader"><input type="range" id="mx-f1" min="0" max="100" value="100" aria-label="Deck B volume"></span></div></div>
       <div class="mx-strip mx-master"><span class="mx-name">Master</span><div class="mx-pair"><span class="mx-meter" aria-hidden="true"><span class="mx-fill" style="--l: var(--l2, 0)"></span><span class="mx-peak" style="--p: var(--p2, 0)"></span></span><span class="mx-fader"><input type="range" id="mx-fm" min="0" max="100" value="100" aria-label="Master volume"></span></div></div>
     </div>
+    <div class="mx-eq" id="mx-eq" role="group" aria-label="EQ">
+      <div class="eq-band"><input type="range" id="eq-b" min="-100" max="100" value="0" step="1" aria-label="Bass"><label for="eq-b">Bass</label><output id="eq-bv">0</output></div>
+      <div class="eq-band"><input type="range" id="eq-m" min="-100" max="100" value="0" step="1" aria-label="Mid"><label for="eq-m">Mid</label><output id="eq-mv">0</output></div>
+      <div class="eq-band"><input type="range" id="eq-t" min="-100" max="100" value="0" step="1" aria-label="Treble"><label for="eq-t">Treble</label><output id="eq-tv">0</output></div>
+      <button class="setting eq-flat" id="eq-flat" type="button">Flat</button>
+    </div>
+    <p class="mx-note eq-note" id="eq-note"></p>
     <div class="mx-xwrap" id="mx-xwrap" hidden><span>A</span><input type="range" id="mx-x" min="0" max="100" value="0" aria-label="Crossfader, Deck A to Deck B"><span>B</span></div>
     <p class="mx-note" id="mx-note"></p>
   </div>
@@ -242,7 +255,7 @@
     <div class="sv-top-right">
       <button class="sv-btn nv-btn" id="mw-nouvelle" type="button" role="switch" aria-checked="false" aria-label="New Wave film moments"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4" stroke="currentColor" stroke-width="2"/></svg><span>New Wave</span></button>
       <button class="sv-btn spot-btn" id="mw-spotify" type="button" aria-haspopup="true" aria-label="Spotify"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor" opacity=".18"/><path d="M6.8 9.4c3.6-1.1 7.6-.8 10.6.9M7.5 12.4c3-.8 6.3-.5 8.8.8M8.2 15.2c2.4-.6 4.9-.4 6.9.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Spotify</span></button>
-      <button class="sv-btn" id="mw-addpl" type="button" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 11h10M4 16h6M17 13v8M13 17h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Add to playlist</span></button>
+      <button class="sv-btn" id="mw-addpl" type="button" aria-haspopup="true" aria-label="More"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg><span>More</span></button>
       <button class="sv-btn" id="mw-never" type="button" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Never this style</span></button>
       <button class="sv-btn" id="mw-save" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Save to device</span></button>
       <button class="sv-btn" id="mw-share" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="19" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4" stroke="currentColor" stroke-width="2"/></svg><span>Share</span></button>
@@ -282,6 +295,7 @@
   <p class="voice-heard" id="voice-heard" aria-live="polite" hidden></p>
 </div>
 <div class="out-menu never-menu" id="never-menu" role="menu" hidden></div>
+<div class="out-menu mm-menu" id="mm-menu" role="menu" hidden></div>
 <dialog class="cast-help mix-dialog" id="mwsave-dlg" aria-labelledby="ws-title">
   <form method="dialog" id="ws-form">
     <h2 id="ws-title">Save to device</h2>
