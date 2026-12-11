@@ -776,7 +776,7 @@ html.tv .mix-fab { right: 40px; bottom: 40px; }
 .mix-fab { transition: opacity .25s, transform .25s; }
 
 /* ---------- Streamlined: removed features stay out of sight ---------- */
-#mix-section, #mix-fab, #mixer, #mw-nouvelle, #mix-add, #sv-mix, #mw-save, #mw-share, .mw-film, .mw-grain, .mw-credit { display: none !important; }
+#aha-btn, #mix-section, #mix-fab, #mixer, #mw-nouvelle, #mix-add, #sv-mix, #mw-save, #mw-share, .mw-film, .mw-grain, .mw-credit { display: none !important; }
 /* Power · Cruise · Chill */
 .modes { margin-top: 8px; }
 .mode-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0 22px; }
