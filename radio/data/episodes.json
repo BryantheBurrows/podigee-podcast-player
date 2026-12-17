@@ -1,6 +1,6 @@
 {
  "title": "Afterglowing",
- "updatedAt": "2026-12-17T16:44:17.414Z",
+ "updatedAt": "2026-12-17T21:23:05.917Z",
  "shows": [
   {
    "id": "gdjb",
@@ -12,6 +12,63 @@
    "feed": "https://feed.podbean.com/gdjb/feed.xml",
    "image": "https://pbcdn1.podbean.com/imglogo/image-logo/753195/GDJB-WEEKLY-COVER-ART_cmaqfm.jpg",
    "episodes": [
+    {
+     "id": "gdjb:gdjb.podbean.com/8c552342-d82b-332b-a4f2-44fa09b42a6b",
+     "show": "gdjb",
+     "title": "Global DJ Broadcast - Year in Review 2026 Part 2",
+     "date": "2026-12-17T18:51:44.000Z",
+     "audio": "https://mcdn.podbean.com/mf/web/f1sz318do5mnfki8/GDJB_Dec_17_2026_Markus_Schulz_Year_in_Review_Part_2.mp3",
+     "type": "mp3",
+     "duration": 7254,
+     "image": "https://pbcdn1.podbean.com/imglogo/ep-logo/pbblog753195/GDJBYearinReview2026Part2.jpg",
+     "link": "https://gdjb.podbean.com/e/yearinreview2026part2/",
+     "description": "In this episode of the Global DJ Broadcast, Markus Schulz concludes his Year in Review 2026 with the final two hours of a carefully constructed four-hour mix. Part 2 explores the driving territories of techno and trance, bringing together 40 further selections that have made an impression throughout the year. From underground club productions and peak-time techno to powerful trance moments and melodic finales, the selection reflects the breadth of Markus' musical journey throughout 2026.\n\n \n\nEvery track and transition has been carefully considered, with the influence of the Global DJ Broadcast listening community playing an important role in shaping this retrospective. A celebration of the music, artists and shared experiences that have defined another year.\n\n \n\nTracklist:\n\n \n\n41. Arctic Barbers - New Dawn\n\n42. Markus Schulz - Second Tomorrow\n\n43. Plastic Boy - Silver Bath (Charles D Remix)\n\n44. Giuseppe Ottaviani & Ultra Shock - The Sound of E\n\n45. Tiësto featuring Olivia Sebastianell - Don't Lose Your Head\n\n46. Adam Beyer & Mark Reeve - Love Within\n\n47. SELENA (KR) - Lose Myself\n\n48. Kryder - Ascension\n\n49. Tao Andra - Unity\n\n50. Markus Schulz - Rave Generator\n\n51. Faithless - We Come 1 (Adam Beyer Alt Mix)\n\n52. First State - First State (Mike EFEX Remix)\n\n53. Orkidea - Stop the Rock\n\n54. Eli Brown x Pan-Pot - Coming in Heavy\n\n55. Sander van Doorn - Inside This Room\n\n56. Chicane featuring Moya Brennan - Saltwater (UMEK & Danny Avila Remix)\n\n57. Zimmz & Pleasurekraft - Sympoiesis\n\n58. Argy & Omnya - Aria (Omiki Remix)\n\n59. Drunken Kong - Dark Days\n\n60. UMEK - The Last Bow\n\n61. Rex Mundi vs. Ronski Speed & Sir Adrian - The Perspective Space (Markus Schulz In Search of Sunrise Remix)\n\n62. Nemke - Maia\n\n63. Markus Schulz - The West End\n\n64. Elysian - Sparks in the Night (Ciaran McAuley Remix)\n\n65. Solarstone vs. Sirocco - Destination (Effen Remix)\n\n66. The Quest - Round Trip\n\n67. OTTAGON & Giuseppe Ottaviani - Linking People\n\n68. Marco V - Teaser\n\n69. Eli Brown - Electrify\n\n70. Daxson - Manifesto\n\n71. Argy, Paul Oakenfold & Planet Perfecto Knights - ResuRection\n\n72. Andrew Rayel presents EXTASIA featuring Diandra Faye - My Ocean (Richard Durand Remix)\n\n73. Eli Brown - Panic Attack\n\n74. Mike EFEX - Talk to Me\n\n75. The Thrillseekers - When Darkness Falls\n\n76. CIRCA96 x Ton TB - Electronic Malfunction\n\n77. Markus Schulz, C-Systems & Ana Diaz - Nothing Without Me\n\n78. Markus Schulz & Daxson - Reverence (Robert Nickson Remix)\n\n79. Ferry Corsten - Persiste\n\n80. Above & Beyond - Into the Light",
+     "cues": [
+      0,
+      254,
+      398,
+      544,
+      664,
+      830,
+      1042,
+      1334,
+      1522,
+      1690,
+      1768,
+      1968,
+      2082,
+      2310,
+      2468,
+      2650,
+      2946,
+      3136,
+      3222,
+      3426,
+      3656,
+      3824,
+      4000,
+      4112,
+      4378,
+      4564,
+      4804,
+      4930,
+      5144,
+      5302,
+      5428,
+      5536,
+      5806,
+      5908,
+      6204,
+      6288,
+      6580,
+      6710,
+      6990,
+      7120
+     ],
+     "cueMethod": "list",
+     "beats": "beats/759ec9631bb2aeee.bin",
+     "chroma": "chroma/759ec9631bb2aeee.bin"
+    },
     {
      "id": "gdjb:gdjb.podbean.com/cacdd8b8-687d-3a48-b881-a807caf0956b",
      "show": "gdjb",
@@ -484,21 +541,9 @@
      "image": "https://pbcdn1.podbean.com/imglogo/ep-logo/pbblog753195/GDJBLongWeekendIndependenceDay2026.jpg",
      "link": "https://gdjb.podbean.com/e/gdjblongweekend-independenceday2026/",
      "description": "Markus Schulz presents The Long Weekend Mix for Independence Day 2026 - a two-hour journey inspired by the universal themes of freedom, discovery, possibility and reflection. Built around the feeling of midsummer glow, this immersive DJ mix weaves together music from the present, the future, and a few unexpected places in between. Guided by the philosophy of where meaning matters, it unfolds through open horizons, golden hours and moments designed to stay with you long after the final track has played. \n\n \n\nDedicated to the people of Venezuela following the devastating earthquakes that impacted so many lives, this mix is a reminder of the power of music to bring us together, from New York to Los Angeles and wherever this music may find you around the world.\n\n \n\nTracklist:\n\n \n\n01. Chicane - Already There (Evolution Mix)\n\n02. RÜFÜS DU SOL - New York (Fahlberg Remix)\n\n03. Mees Salomé - Again\n\n04. Gorge - Touch the Sky\n\n05. Marsh - Beside\n\n06. M.O.S. - Phoenix\n\n07. Rauschhaus - Happiness\n\n08. The Quest - C Sharp (Hel:sløwed Remix)\n\n09. Bachir Salloum - You Make Me Feel (Nhar Remix)\n\n10. Khen - Uchi Mata\n\n11. Anden & Yotto - Grouplove\n\n12. Paul Thomas - Jumbo (Jamie Stevens Remix)\n\n13. Romi Lux - Dreaming\n\n14. Max Graham & Second Sine featuring Eve Allie - Every Moment\n\n15. Estiva - Cometa\n\n16. Gat Decor - Passion (Naked Mix)\n\n17. D-Nox & Andre Moret - Discovery\n\n18. Jakatta - American Dream (PROFF Interpretation)\n\n19. Matt Fax & 88Birds - High on Life\n\n20. Scorz - Circles\n\n21. Helsloot - Mirrors\n\n22. Gowzer - Drift Line\n\n23. Hernan Cattaneo - Tranquilo (Adrien Remix)\n\n24. OCATA - Never Get Enough\n\n25. Signalrunners - Meet Me in Montauk (Judah Remix)\n\n26. ID - ID\n\n27. Glenn Morrison - Blue Skies with Linda\n\n28. Stereoclip - Sunset Drive (Calussa Remix)\n\n29. Marsh - All Night Long\n\n30. Way Out West - The Gift (Way Out West 2010 Remix)"
-    },
-    {
-     "id": "gdjb:gdjb.podbean.com/1e0a4f09-6baa-362f-a3fa-73501850ed11",
-     "show": "gdjb",
-     "title": "Global DJ Broadcast - Markus Schulz and Kyau & Albert (Jun 25 2026)",
-     "date": "2026-06-25T16:44:35.000Z",
-     "audio": "https://mcdn.podbean.com/mf/web/gjhgr3sgx9fmqt2o/GDJB_Jun_25_2026_Markus_Schulz_and_Kyau_Albert.mp3",
-     "type": "mp3",
-     "duration": 7282,
-     "image": "https://pbcdn1.podbean.com/imglogo/ep-logo/pbblog753195/GDJBJun252026.jpg",
-     "link": "https://gdjb.podbean.com/e/gdjb-jun252026/",
-     "description": "Live from Amsterdam ahead of his performance at the Luminosity Beach Festival, Markus Schulz delivers the latest studio edition of Global DJ Broadcast. The show includes three Coldharbour world premieres from Elias Erium, Adina Butar and Mike EFEX; alongside a selection of trending favorites. Kyau & Albert return for the guestmix, providing a showcase of what's to come from their Euphonic label over the summer. The Long Weekend Mix series returns to GDJB next week, with Markus providing a journey set for Independence Day weekend.\n\n \n\nThe Essentials with Markus Schulz\n\n01. Goodboys & Korolova - The Present\n\n02. Charles D x TMPR x Inner City -  Good Life [In Bloom]\n\n03. Corren Cavini - Lion's Head [Deeper Shades]\n\n04. Joris Voorn x Funk D'Void - Diabla\n\n05. Ezequiel Arias - Sin Control\n\n06. Elias Erium - Raha\n\n07. Gowzer - Drift Line\n\n08. Paul Oakenfold x Markus Schulz x Grace - Not Over Yet\n\n09. Rex Mundi - Bella Monaco [Hall of Fame]\n\n10. Timmo - Echoes of You\n\n11. Kryder - Ascension\n\n12. Daniel Wanrooy - Burned\n\n13. Basil O'Glue - Ask What You Can Do [Down the Rabbit Hole]\n\n14. Above & Beyond - Major Drop\n\n15. Mesh x Dan Stone - Purple Haze [A Moment of Sunrise]\n\n16. Adina Butar - Another Dimension\n\n \n\nKyau & Albert\n\n01. Boss Axis - Warriors\n\n02. John Grand - Hyperstate\n\n03. Peter Illias - Out of Our Lives\n\n04. David Broaders - Shearwater\n\n05. Ronski Speed - Melody Beneath\n\n06. Kyau & Albert x Maywave - 1000 Years\n\n07. Above & Beyond - Home (Kyau & Albert Remix)\n\n \n\nThe Final 30\n\n17. ALPHA 9 - Dark Matter\n\n18. Fictivision x Tasadi - Out of Orbit\n\n19. Mike EFEX - Free Your Mind\n\n20. Johan Gielen presents Airscape - Circles (Festival Mix)\n\n21. The Thrillseekers - When Darkness Falls\n\n22. Argy, Paul Oakenfold & Planet Perfecto Knights - ResuRection\n\n23. Markus Schulz & Daxson - Reverence (Robert Nickson Remix)\n\n24. Daxson - Shining Bright"
     }
    ],
-   "checkedAt": "2026-12-17T16:44:17.414Z"
+   "checkedAt": "2026-12-17T21:23:05.917Z"
   },
   {
    "id": "vonyc",
@@ -923,7 +968,7 @@
      "description": "Welcome to the Vonyc Sessions Podcast.. 60mins of the very best new electronic music from around the world, hand-picked and hosted by Grammy award-winning producer and DJ Paul Van Dyk. For more info about the globally syndicated show visit www.paulvandyk.com          \n          \n\n-"
     }
    ],
-   "checkedAt": "2026-12-17T16:44:17.414Z"
+   "checkedAt": "2026-12-17T21:23:05.917Z"
   },
   {
    "id": "pure-trance",
@@ -1363,7 +1408,7 @@
      "description": "Solarstone pres. Pure Trance Radio Episode 478\n\n01. Christian Burns & Mark Novas - Let Me Love You [Black Hole]\n\n02. PROFF - Memory #3 (Club Mix) [Anjunachill]\n\n03. Markus Schulz pres. Dakota - Before the Light Knew Us [Black Hole]\n\n04. Kev Wright & Jay Storic - Change My Mind [Pure Progressive]\n\n05. Eddie Murray - Urban Pulse [Research & Development]\n\n06. Oliver Lieb, L.S.G. - Netherworld (BLR X Helsløwed Remix) [Superstition]\n\nIt's Not The Kind Of Thing We Usually Play... But We Like It Anyway:\n\n07. WLSN - 1992 [DeepDownDirty]\n\n08. Ciaran McAuley & Ferry Tayle - The Road Less Travelled [Black Hole]\n\n09. Dave Begic - Ascending [Yanada]\n\n10. Joris Voorn x Ferry Corsten x Moonman - Don't Be Afraid [Spectrum]\n\n11. Basil O'Glue, Phase Difference - Fading into Motion [BAGRUHM]\n\n12. Blackromeo - Kwame [Pure Trance]\n\n13. DJ CØSMIC DREAM - FRIDAY [Insignia]\n\n14. CLOSE PROXIMITY - Without a Trace [Second Sight]\n\n15. Solarstone & Susie Ledge - Haunt Me [Black Hole]\n\nBig Tune:\n\n16. Cosmicman, Nitrous Oxide & Hodel - I Love You [FSOE]\n\n17. Solarstone - The Last Defeat, Pt. I (Obie's Dark Side Remix) [Pure Trance]\n\nOh Yeah:\n\n18. Simone Zino - Signals [TRSN]\n\nChillout Moment:\n\n21. Dølle Jølle - Balearic Incarnation [Permanent Vacation]"
     }
    ],
-   "checkedAt": "2026-12-17T16:44:17.414Z"
+   "checkedAt": "2026-12-17T21:23:05.917Z"
   },
   {
    "id": "resonation",
@@ -1710,7 +1755,7 @@
      "description": "Subscribe at http://www.youtube.com/ferrycorsten\n\nCheck out my tour dates, merchandise & more: https://linktr.ee/ferrycorstenofficial\n\nGet my Trance DJ Masterclass: https://djtips.co/ferry-course\n\nWelcome to Resonation Radio Episode 292 with Ferry Corsten!\n\nThis week’s episode features fresh music from Paul Oakenfold & Markus Schulz, Matt Fax & 88Birds, Kotier, Kevin de Vries, TLM, Kumi, and more. Plus, enjoy Ferry Corsten’s own \"Total Eclipse\" (UUFO’s The Darkest Side Remix) before closing the show with the powerful Space 92 remix of Oxia – Domino.\n\nLinks:\n\nhttp://www.ferrycorsten.com\n\nhttp://www.instagram.com/ferrycorsten\n\nhttp://www.twitter.com/ferrycorsten\n\nhttp://www.facebook.com/ferrycorsten\n\nhttp://www.tiktok.com/ferrycorstenofficial\nTracklist:\nFerry Corsten - Connect (Intro Edit) [Flashover]\nMatt Fax & 88Birds - High On Life [Colorize]\nPalladian - Vestige [Enhanced]\nJack Willard - Searching For You [Colorize]\nJuan Hansen, Franco BA beat. Miko Franconi - Inside My Mind [Belonging]\nKotier - Smalltown Boy [X]\nPaul Oakenfold, Markus Schulz & Grace - Not Over Yet [Perfecto]\nKevin de Vries, Stylo & Eli & Dani - In The Night [Future Rave]\nDelacour - The Devils Hook [TH3RD BRAIN]\nLørean & Tores_flat - Only You [Enhanced]\nDJ Cøsmic Dream - Sangria Summer [Insignia]\nFerry Corsten feat. Chris Howard - Total Eclipse (UUFO’s The Darkest Side Remix) [Flashover]\nTLM feat. Merely - Summer Jam [Armada]\nKumi - Set Me Free [Enhanced Progressive]\nOxia - Domino (Space 92 Remix) [Armada]"
     }
    ],
-   "checkedAt": "2026-12-17T16:44:17.414Z"
+   "checkedAt": "2026-12-17T21:23:05.917Z"
   },
   {
    "id": "fsoe",
@@ -2063,7 +2108,7 @@
      "description": "📢 Vote for your track of the week: https://djphalanx.com/trance-family-track-of-the-week/\n\n👉 Follow me on Spotify: https://djphalanx.com/spotify\n\nIt is #TranceTuesday\n\nHello Trance Community! Great to have you here with me for a fresh new episode of Uplifting Trance Sessions. Today&rsquo;s show feels young, bright, and full of life, with brand-new trance music ready to lift your speakers.\n\nYou will hear new sounds from Talla 2XLC & Paul Miller, Ryan K & Ronski Speed, Davey Asprey, Mauro Picotto & Giuseppe Ottaviani, Ed S&aacute;nchez, Ferry Corsten, Asteroid & Will Elixr, Richard Durand, Ciaran McAuley & JES, Lange, and many more.\n\nOf course, your Trance Family Track of the Week is also included.\n\nThe first track comes with a strong question and a perfect message for today&rsquo;s session: Why Not Now by Brent Rix.\n\nAnd now let the music speak.\n\n[00:00:00]&ensp;1.  Intro\n\n[00:01:22]&ensp;2.  Brent Rix - Why Not Now [Elpida Music]\n\n[00:05:34]&ensp;3.  C-Systems & MIDI Kittyy - Under The Sun [Black Hole Recordings] *Trance Family Track Of The Week*\n\n[00:09:16]&ensp;4.  Ferry Corsten, Chris Howard & UUFO - Total Eclipse (The Darkest Side Mix) [Flashover Recordings]\n\n[00:13:07]&ensp;5.  Richard Durand, Ciaran McAuley & JES - Separate Ways [Magik Muzik]\n\n[00:17:58]&ensp;6.  Alex Speckmann - Altitude [Extrema Global Music]\n\n[00:22:46]&ensp;7.  DJ Mark 909 - Over The Sky [State Control Records] *World Premiere*\n\n[00:26:53]&ensp;8.  Ed S&aacute;nchez - Saudade [State Control Records] *World Premiere*\n\n[00:31:47]&ensp;9.  Stargazers & Cathy Mazzer - Safe Underwater [Amsterdam Trance]\n\n[00:36:08]&ensp;10. Asteroid, Will Elixr - Submerge [Unkonscious Recordings]\n\n[00:41:10]&ensp;11. Ryan K & Ronski Speed - Waiting For the Light To Break [Nocturnal Knights]\n\n[00:46:25]&ensp;12. Davey Asprey - Into the Night [Nocturnal Knights]\n\n[00:50:07]&ensp;13. Lange feat The Morrighan - Follow Me (Steve Hill & Technikal Remix) [Universal Music / Create Music]\n\n[00:55:54]&ensp;14. Nikolauss & Peter Steele - Dunes Of Light [Subculture]\n\n[01:00:29]&ensp;15. Amos & Riot Night - All I've Ever Known [VANDIT]\n\n[01:05:30]&ensp;16. Talla 2XLC & Paul Miller - Forever Calling [ZYX TRANCE]\n\n[01:09:37]&ensp;17. Mauro Picotto & Giuseppe Ottaviani - Ibiza Dream [Armada Music]\n\n[01:13:03]&ensp;18. N-sKing - Septentrion (Dalphon Remix) [Aerodynamica Music]\n\n[01:18:18]&ensp;19. dj try, Pagan - Thinking Of You [Musical Freedom]"
     }
    ],
-   "checkedAt": "2026-12-17T16:44:17.414Z"
+   "checkedAt": "2026-12-17T21:23:05.917Z"
   },
   {
    "id": "craig-connelly",
@@ -2456,7 +2501,7 @@
      "description": "CIRCA96 - Here 4 U (Extended Mix) by Craig Connelly"
     }
    ],
-   "checkedAt": "2026-12-17T16:44:17.414Z"
+   "checkedAt": "2026-12-17T21:23:05.917Z"
   },
   {
    "id": "deep-devotions",
@@ -2852,7 +2897,7 @@
      "description": "Here is the monthly show for our residency at Xbeat Radio. Broadcasted 21:00 the last Monday of each month. Please support the artist by sharing, liking and commenting the set.\n\n24/7/365\n#XBEAT\nConnexion :\n👇👇👇\nwww.xbeat.be\nwww.xbeat.fr\ntunein.com/radio/XBeat-s236324/\nmytuner-radio.com/radio/xbeat-486092/\nwww.facebook.com/xbeat.org\n\n@deepdevotions\n\n01. Leaving Laurel - It's Never The Last (Things Never Last) (Original Mix)[Anjunadeep]\n02. Kamilo Sanclemente & DaBeat - Floating  (Original Mix) [Global Undground]\n03. Krasa Rosa & M.O.S. - Odysseya (Extended Mix) [Melody Of the Soul]\n04. Simos Tagias - Katla (Alex O'Rion Remix) [Movement Recordings]\n05. Benja Molina - Denali (Original Mix) [Univack]\n06. Mariano Mellino - El Beso De La Luna (Original Mix) [Sprout]\n07. Imran Khan - Hourglass (Original Mix) [Meanwhile Horizons]\n08. Juan Beldarrein & Unai Garcia - Big Droplet (JP Mantero Remix) [AH Digital]\n09 GMJ & Matter - Skyline Depth (Original Mix) [Balance Music]\n10. Dowden - Diatom (Original Mix) [Deep Down Music]"
     }
    ],
-   "checkedAt": "2026-12-17T16:44:17.414Z"
+   "checkedAt": "2026-12-17T21:23:05.917Z"
   }
  ]
 }
